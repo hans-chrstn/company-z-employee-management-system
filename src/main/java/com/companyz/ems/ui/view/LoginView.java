@@ -2,6 +2,7 @@ package com.companyz.ems.ui.view;
 
 import com.companyz.ems.ui.animation.Motion;
 import com.companyz.ems.ui.component.ActionButton;
+import com.companyz.ems.ui.component.Ui;
 import com.companyz.ems.ui.theme.Theme;
 import java.util.Objects;
 import java.util.function.BiConsumer;
@@ -25,6 +26,7 @@ import javafx.util.Duration;
 public final class LoginView extends BorderPane {
 
   private static final double FORM_WIDTH = 380;
+
   private static final double INPUT_HEIGHT = 44;
 
   private static final PseudoClass INVALID = PseudoClass.getPseudoClass("invalid");
@@ -35,9 +37,10 @@ public final class LoginView extends BorderPane {
 
   private final TextField visiblePassword = new TextField();
 
-  private final Label passwordLabel = new Label("Password");
+  private final Label passwordLabel =
+      Ui.label("Password", Theme.FONT_LABEL, Theme.TEXT_PRIMARY, true);
 
-  private final Label errorMessage = new Label();
+  private final Label errorMessage = Ui.label("", Theme.FONT_LABEL, Theme.ERROR, false);
 
   private final BiConsumer<String, String> onSignIn;
 
@@ -48,6 +51,7 @@ public final class LoginView extends BorderPane {
   private Timeline feedbackAnimation;
 
   public LoginView(BiConsumer<String, String> onSignIn) {
+
     this.onSignIn = Objects.requireNonNull(onSignIn);
 
     visibilityButton =
@@ -59,20 +63,16 @@ public final class LoginView extends BorderPane {
     configureListeners();
 
     setTop(createBranding());
+
     setCenter(createLoginContent());
-    setBottom(createFooter());
 
     setPasswordVisible(false);
   }
 
   private void configureLayout() {
-    setStyle(
-        """
-        -fx-background-color: %s;
-        """
-            .formatted(Theme.SURFACE));
+    setStyle("-fx-background-color: " + Theme.SURFACE + ";");
 
-    setPadding(new Insets(Theme.SPACE_6, Theme.SPACE_8, Theme.SPACE_4, Theme.SPACE_8));
+    setPadding(new Insets(Theme.SPACE_6, Theme.SPACE_8, Theme.SPACE_6, Theme.SPACE_8));
   }
 
   private HBox createBranding() {
@@ -94,10 +94,9 @@ public final class LoginView extends BorderPane {
         """
             .formatted(Theme.PRIMARY, Theme.TEXT_ON_PRIMARY));
 
-    var company = createLabel("Company Z", 16, Theme.TEXT_PRIMARY, true);
+    var company = Ui.label("Company Z", 16, Theme.TEXT_PRIMARY, true);
 
-    var product =
-        createLabel("Employee management", Theme.FONT_CAPTION, Theme.TEXT_SECONDARY, false);
+    var product = Ui.caption("Employee management");
 
     var identity = new VBox(Theme.SPACE_1, company, product);
 
@@ -120,6 +119,7 @@ public final class LoginView extends BorderPane {
     visiblePassword.setAccessibleText("Password");
 
     for (var input : new TextField[] {username, password, visiblePassword}) {
+
       input.setMinHeight(INPUT_HEIGHT);
       input.setPrefHeight(INPUT_HEIGHT);
       input.setMaxWidth(Double.MAX_VALUE);
@@ -134,8 +134,11 @@ public final class LoginView extends BorderPane {
     visiblePassword.setOnAction(event -> submit());
 
     visibilityButton.setMinSize(76, INPUT_HEIGHT);
+
     visibilityButton.setPrefSize(76, INPUT_HEIGHT);
+
     visibilityButton.setMaxWidth(76);
+
     visibilityButton.setWrapText(false);
   }
 
@@ -148,7 +151,10 @@ public final class LoginView extends BorderPane {
         .addListener((observable, previous, current) -> {
           if (current == null) {
             Motion.stop(feedbackAnimation);
+
             feedbackAnimation = null;
+
+            password.clear();
           }
         });
   }
@@ -166,14 +172,9 @@ public final class LoginView extends BorderPane {
   }
 
   private VBox createLoginForm() {
-    var title = createLabel("Sign in", Theme.FONT_DISPLAY, Theme.TEXT_PRIMARY, true);
+    var title = Ui.label("Sign in", Theme.FONT_DISPLAY, Theme.TEXT_PRIMARY, true);
 
-    var description =
-        createLabel(
-            "Access your Company Z employee account.",
-            Theme.FONT_BODY,
-            Theme.TEXT_SECONDARY,
-            false);
+    var description = Ui.body("Access your Company Z employee account.");
 
     var heading = new VBox(Theme.SPACE_2, title, description);
 
@@ -182,27 +183,29 @@ public final class LoginView extends BorderPane {
     var signIn = new ActionButton("Sign in", ActionButton.Variant.PRIMARY, this::submit);
 
     signIn.setMinHeight(INPUT_HEIGHT);
+
     signIn.setPrefHeight(INPUT_HEIGHT);
+
     signIn.setMaxWidth(Double.MAX_VALUE);
+
     signIn.setDefaultButton(true);
 
     var submission = new VBox(Theme.SPACE_2, errorMessage, signIn);
 
-    var help =
-        createLabel(
-            "Need access? Contact your HR administrator.",
-            Theme.FONT_CAPTION,
-            Theme.TEXT_SECONDARY,
-            false);
+    var help = Ui.caption("Need access? Contact your HR administrator.");
 
     help.setMaxWidth(Double.MAX_VALUE);
+
     help.setAlignment(Pos.CENTER);
 
     var form = new VBox(Theme.SPACE_5, heading, fields, submission, help);
 
     form.setFillWidth(true);
+
     form.setMaxWidth(FORM_WIDTH);
+
     form.setPrefWidth(FORM_WIDTH);
+
     form.setMinWidth(0);
 
     form.setMaxHeight(Region.USE_PREF_SIZE);
@@ -213,7 +216,7 @@ public final class LoginView extends BorderPane {
   }
 
   private VBox createUsernameField() {
-    var label = createLabel("Username", Theme.FONT_LABEL, Theme.TEXT_PRIMARY, true);
+    var label = Ui.label("Username", Theme.FONT_LABEL, Theme.TEXT_PRIMARY, true);
 
     label.setLabelFor(username);
 
@@ -221,17 +224,10 @@ public final class LoginView extends BorderPane {
   }
 
   private VBox createPasswordField() {
-    passwordLabel.setStyle(
-        """
-        -fx-font-size: %dpx;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.FONT_LABEL, Theme.TEXT_PRIMARY));
-
     var input = new StackPane(password, visiblePassword);
 
     input.setMinWidth(0);
+
     input.setMaxWidth(Double.MAX_VALUE);
 
     HBox.setHgrow(input, Priority.ALWAYS);
@@ -241,37 +237,6 @@ public final class LoginView extends BorderPane {
     controls.setAlignment(Pos.CENTER_LEFT);
 
     return new VBox(Theme.SPACE_2, passwordLabel, controls);
-  }
-
-  private VBox createFooter() {
-    var divider = new Region();
-
-    divider.setMinHeight(1);
-    divider.setPrefHeight(1);
-    divider.setMaxHeight(1);
-
-    divider.setStyle(
-        """
-        -fx-background-color: %s;
-        """
-            .formatted(Theme.BORDER));
-
-    var accounts =
-        createLabel(
-            "Demo accounts: admin or employee", Theme.FONT_CAPTION, Theme.TEXT_SECONDARY, false);
-
-    var credentials =
-        createLabel("Password: demo", Theme.FONT_CAPTION, Theme.TEXT_SECONDARY, false);
-
-    var details = new VBox(Theme.SPACE_1, accounts, credentials);
-
-    details.setAlignment(Pos.CENTER);
-
-    var footer = new VBox(Theme.SPACE_3, divider, details);
-
-    footer.setAlignment(Pos.CENTER);
-
-    return footer;
   }
 
   private void togglePasswordVisibility() {
@@ -285,12 +250,10 @@ public final class LoginView extends BorderPane {
 
     password.setVisible(!visible);
     password.setManaged(!visible);
-
     password.setFocusTraversable(!visible);
 
     visiblePassword.setVisible(visible);
     visiblePassword.setManaged(visible);
-
     visiblePassword.setFocusTraversable(visible);
 
     passwordLabel.setLabelFor(activePasswordField());
@@ -313,13 +276,6 @@ public final class LoginView extends BorderPane {
 
     errorMessage.setMinHeight(Theme.SPACE_6);
 
-    errorMessage.setStyle(
-        """
-        -fx-font-size: %dpx;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.FONT_LABEL, Theme.ERROR));
-
     errorMessage.setVisible(false);
 
     errorMessage.setManaged(true);
@@ -341,7 +297,6 @@ public final class LoginView extends BorderPane {
     setPasswordInvalid(missingPassword);
 
     if (missingUsername || missingPassword) {
-
       if (missingUsername && missingPassword) {
         showError("Enter your username and password.");
 
@@ -362,7 +317,10 @@ public final class LoginView extends BorderPane {
     }
 
     setPasswordVisible(false);
+
     password.clear();
+
+    password.requestFocus();
 
     onSignIn.accept(enteredUsername, enteredPassword);
   }
@@ -395,10 +353,13 @@ public final class LoginView extends BorderPane {
     feedbackAnimation = null;
 
     errorMessage.setText(message);
+
     errorMessage.setVisible(true);
 
     if (Motion.isReducedMotion() || getScene() == null) {
+
       errorMessage.setOpacity(1);
+
       return;
     }
 
@@ -411,21 +372,5 @@ public final class LoginView extends BorderPane {
                 Motion.HOVER, new KeyValue(errorMessage.opacityProperty(), 1.0, Motion.EASE_OUT)));
 
     feedbackAnimation.play();
-  }
-
-  private Label createLabel(String text, int size, String color, boolean bold) {
-    var label = new Label(text);
-
-    label.setWrapText(true);
-
-    label.setStyle(
-        """
-        -fx-font-size: %dpx;
-        -fx-text-fill: %s;
-        -fx-font-weight: %s;
-        """
-            .formatted(size, color, bold ? "bold" : "normal"));
-
-    return label;
   }
 }

@@ -1,4 +1,4 @@
-package com.companyz.ems.ui.mock;
+package com.companyz.ems.mock;
 
 import com.companyz.ems.ui.model.PayrollRow;
 import java.math.BigDecimal;

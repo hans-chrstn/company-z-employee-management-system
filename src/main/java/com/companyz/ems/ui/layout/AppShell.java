@@ -2,13 +2,10 @@ package com.companyz.ems.ui.layout;
 
 import com.companyz.ems.security.Role;
 import com.companyz.ems.security.UserSession;
+import com.companyz.ems.service.WorkspaceService;
 import com.companyz.ems.ui.component.ToastHost;
 import com.companyz.ems.ui.component.Ui;
-import com.companyz.ems.ui.mock.DemoEmployees;
-import com.companyz.ems.ui.mock.DemoPayroll;
 import com.companyz.ems.ui.model.EmployeeRow;
-import com.companyz.ems.ui.model.NewHireRow;
-import com.companyz.ems.ui.model.PayrollRow;
 import com.companyz.ems.ui.navigation.Route;
 import com.companyz.ems.ui.theme.Theme;
 import com.companyz.ems.ui.view.DashboardView;
@@ -19,9 +16,10 @@ import com.companyz.ems.ui.view.PayHistoryView;
 import com.companyz.ems.ui.view.PersonalInformationView;
 import com.companyz.ems.ui.view.ReportsView;
 import com.companyz.ems.ui.view.SalaryManagementView;
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
@@ -44,13 +42,9 @@ public final class AppShell extends BorderPane {
 
   private final ToastHost notifications = new ToastHost();
 
+  private final WorkspaceService service;
+
   private final ObservableList<EmployeeRow> employees;
-
-  private final List<PayrollRow> payroll;
-
-  private final Optional<EmployeeRow> ownEmployee;
-
-  private final List<NewHireRow> publicNewHires;
 
   private final UserSession session;
   private final Role role;
@@ -58,42 +52,17 @@ public final class AppShell extends BorderPane {
   private final Header header;
   private final Sidebar sidebar;
 
-  private int nextEmployeeId;
+  public AppShell(WorkspaceService service, Runnable onSignOut) {
 
-  public AppShell(UserSession session, Runnable onSignOut) {
+    this.service = Objects.requireNonNull(service);
 
-    this.session = Objects.requireNonNull(session);
-    this.role = session.role();
+    session = Objects.requireNonNull(service.session());
+
+    role = session.role();
 
     Objects.requireNonNull(onSignOut);
 
-    var demoEmployees = DemoEmployees.create();
-    var demoPayroll = DemoPayroll.create();
-
-    if (session.isAdmin()) {
-      employees = FXCollections.observableArrayList(demoEmployees);
-
-      payroll = List.copyOf(demoPayroll);
-
-      ownEmployee = Optional.empty();
-
-    } else {
-      employees = FXCollections.observableArrayList();
-
-      ownEmployee =
-          demoEmployees.stream()
-              .filter(employee -> employee.id() == session.employeeId())
-              .findFirst();
-
-      payroll =
-          demoPayroll.stream()
-              .filter(statement -> statement.employeeId() == session.employeeId())
-              .toList();
-    }
-
-    publicNewHires = demoEmployees.stream().map(NewHireRow::fromEmployee).toList();
-
-    nextEmployeeId = employees.stream().mapToInt(EmployeeRow::id).max().orElse(1000) + 1;
+    employees = FXCollections.observableArrayList(service.employees());
 
     header = new Header();
 
@@ -236,37 +205,39 @@ public final class AppShell extends BorderPane {
     return switch (route) {
       case DASHBOARD ->
           new DashboardView(
-              session, employees, payroll, ownEmployee, createNewHireRows(), this::showPage);
+              session,
+              employees,
+              service.payroll(),
+              service.ownEmployee(),
+              service.newHires(),
+              this::showPage);
 
-      case EMPLOYEES -> new EmployeeListView(employees, this::showPage, this::showEditEmployee);
+      case EMPLOYEES ->
+          new EmployeeListView(
+              employees, this::showPage, this::showEditEmployee, this::deleteEmployee);
 
       case ADD_EMPLOYEE ->
           new EmployeeFormView(
-              nextEmployeeId, null, this::addEmployee, () -> showPage(Route.EMPLOYEES));
+              service.nextEmployeeId(), null, this::addEmployee, () -> showPage(Route.EMPLOYEES));
 
-      case SALARY_MANAGEMENT -> new SalaryManagementView(employees);
+      case SALARY_MANAGEMENT -> new SalaryManagementView(employees, this::applySalaryIncreases);
 
-      case REPORTS -> new ReportsView(employees, payroll);
+      case REPORTS -> new ReportsView(employees, service.payroll());
 
-      case NEW_HIRES -> new NewHiresView(createNewHireRows());
+      case NEW_HIRES -> new NewHiresView(service.newHires());
 
-      case PERSONAL_INFORMATION -> new PersonalInformationView(requireEmployeeId(), ownEmployee);
+      case PERSONAL_INFORMATION ->
+          new PersonalInformationView(requireEmployeeId(), service.ownEmployee());
 
-      case PAY_HISTORY -> new PayHistoryView(requireEmployeeId(), payroll);
+      case PAY_HISTORY -> new PayHistoryView(requireEmployeeId(), service.payroll());
     };
-  }
-
-  private List<NewHireRow> createNewHireRows() {
-    if (!session.isAdmin()) {
-      return publicNewHires;
-    }
-
-    return employees.stream().map(NewHireRow::fromEmployee).toList();
   }
 
   private void showEditEmployee(EmployeeRow employee) {
 
-    requireAdmin();
+    if (!session.isAdmin()) {
+      throw new IllegalArgumentException("HR administrator privileges are required.");
+    }
 
     if (!confirmLeave()) {
       return;
@@ -280,16 +251,9 @@ public final class AppShell extends BorderPane {
   }
 
   private void addEmployee(EmployeeRow employee) {
-    requireAdmin();
-    validateUniqueEmployee(employee);
+    service.addEmployee(employee);
 
-    if (employee.id() != nextEmployeeId) {
-      throw new IllegalArgumentException("Invalid employee ID.");
-    }
-
-    employees.add(employee);
-
-    nextEmployeeId++;
+    refreshEmployees();
 
     returnToEmployeesAfterSave();
 
@@ -297,53 +261,35 @@ public final class AppShell extends BorderPane {
   }
 
   private void updateEmployee(EmployeeRow employee) {
+    service.updateEmployee(employee);
 
-    requireAdmin();
-    validateUniqueEmployee(employee);
+    refreshEmployees();
 
-    for (int index = 0; index < employees.size(); index++) {
+    returnToEmployeesAfterSave();
 
-      if (employees.get(index).id() == employee.id()) {
+    notifications.showSuccess("Changes saved", "The employee record was updated.");
+  }
 
-        employees.set(index, employee);
+  private void deleteEmployee(EmployeeRow employee) {
+    service.deleteEmployee(employee);
 
-        returnToEmployeesAfterSave();
+    refreshEmployees();
+  }
 
-        notifications.showSuccess("Changes saved", "The employee record was updated.");
+  private void applySalaryIncreases(
+      List<EmployeeRow> expectedEmployees, Map<Integer, BigDecimal> newSalaries) {
 
-        return;
-      }
-    }
+    service.applySalaryIncreases(expectedEmployees, newSalaries);
 
-    throw new IllegalArgumentException("Employee record was not found.");
+    refreshEmployees();
+  }
+
+  private void refreshEmployees() {
+    employees.setAll(service.employees());
   }
 
   private void returnToEmployeesAfterSave() {
     displayView(Route.EMPLOYEES, createView(Route.EMPLOYEES));
-  }
-
-  private void validateUniqueEmployee(EmployeeRow employee) {
-
-    for (var existing : employees) {
-      if (existing.id() == employee.id()) {
-        continue;
-      }
-
-      if (existing.ssn().equals(employee.ssn())) {
-        throw new IllegalArgumentException("An employee with this SSN already exists.");
-      }
-
-      if (existing.email().equalsIgnoreCase(employee.email())) {
-
-        throw new IllegalArgumentException("An employee with this email already exists.");
-      }
-    }
-  }
-
-  private void requireAdmin() {
-    if (!session.isAdmin()) {
-      throw new IllegalArgumentException("HR administrator privileges are required.");
-    }
   }
 
   private int requireEmployeeId() {

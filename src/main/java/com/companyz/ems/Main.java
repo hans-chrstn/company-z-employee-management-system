@@ -1,27 +1,45 @@
 package com.companyz.ems;
 
-import com.companyz.ems.security.Role;
-import com.companyz.ems.security.UserSession;
+import com.companyz.ems.mock.DemoApplicationServices;
+import com.companyz.ems.service.ApplicationServices;
+import com.companyz.ems.service.WorkspaceService;
 import com.companyz.ems.ui.layout.AppShell;
 import com.companyz.ems.ui.navigation.Navigator;
 import com.companyz.ems.ui.view.LoginView;
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 public final class Main extends Application {
 
+  private ApplicationServices services;
+
   private Navigator navigator;
   private LoginView loginView;
 
   @Override
   public void start(Stage stage) {
+
+    boolean demoEnabled = "true".equalsIgnoreCase(System.getenv("COMPANYZ_DEMO"));
+
+    if (!demoEnabled) {
+      System.err.println(
+          "No production backend is configured. "
+              + "Set COMPANYZ_DEMO=true to launch the demonstration.");
+
+      Platform.exit();
+      return;
+    }
+
+    services = new DemoApplicationServices();
+
     var scene = new Scene(new StackPane(), 1280, 800);
 
     navigator = new Navigator(scene);
 
-    stage.setTitle("Company Z - Employee Management System");
+    stage.setTitle("Company Z - Employee Management System (Demo)");
 
     stage.setMinWidth(960);
     stage.setMinHeight(600);
@@ -47,35 +65,21 @@ public final class Main extends Application {
   }
 
   private void signIn(String username, String password) {
-    // Temporary mock authentication.
-    // TODO: Replace with AuthenticationService.
 
-    if (!"demo".equals(password)) {
+    var workspace = services.signIn(username, password);
+
+    if (workspace.isEmpty()) {
       loginView.showError("Invalid username or password.");
 
       return;
     }
 
-    var session =
-        switch (username) {
-          case "admin" -> new UserSession(username, Role.HR_ADMIN, null);
-
-          case "employee" -> new UserSession(username, Role.EMPLOYEE, 1001);
-
-          default -> null;
-        };
-
-    if (session == null) {
-      loginView.showError("Invalid username or password.");
-
-      return;
-    }
-
-    showWorkspace(session);
+    showWorkspace(workspace.get());
   }
 
-  private void showWorkspace(UserSession session) {
-    var shell = new AppShell(session, this::showLogin);
+  private void showWorkspace(WorkspaceService workspace) {
+
+    var shell = new AppShell(workspace, this::showLogin);
 
     navigator.navigate(shell);
 

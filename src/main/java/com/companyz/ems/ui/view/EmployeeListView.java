@@ -34,7 +34,6 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
-import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -45,11 +44,8 @@ public final class EmployeeListView extends VBox {
 
   private enum SearchCriterion {
     NAME("Name"),
-
     DATE_OF_BIRTH("Date of birth"),
-
     SSN("SSN"),
-
     EMPLOYEE_ID("Employee ID");
 
     private final String title;
@@ -71,8 +67,8 @@ public final class EmployeeListView extends VBox {
   private final FilteredList<EmployeeRow> filteredEmployees;
 
   private final Consumer<Route> onNavigate;
-
   private final Consumer<EmployeeRow> onEdit;
+  private final Consumer<EmployeeRow> onDelete;
 
   private final TableView<EmployeeRow> table = new TableView<>();
 
@@ -85,29 +81,26 @@ public final class EmployeeListView extends VBox {
   public EmployeeListView(
       ObservableList<EmployeeRow> employees,
       Consumer<Route> onNavigate,
-      Consumer<EmployeeRow> onEdit) {
+      Consumer<EmployeeRow> onEdit,
+      Consumer<EmployeeRow> onDelete) {
 
     this.employees = Objects.requireNonNull(employees);
-
     this.onNavigate = Objects.requireNonNull(onNavigate);
-
     this.onEdit = Objects.requireNonNull(onEdit);
+    this.onDelete = Objects.requireNonNull(onDelete);
 
     filteredEmployees = new FilteredList<>(employees, employee -> true);
 
     setSpacing(Theme.SPACE_5);
-
     setFillWidth(true);
 
     configureFeedback();
-
     configureTable();
 
     getChildren().addAll(createPageHeading(), createSearchSection(), createTableSection());
   }
 
   private HBox createPageHeading() {
-
     var heading = new PageHeader("Employees", "Find and manage employee records.");
 
     heading.setMinWidth(0);
@@ -132,9 +125,7 @@ public final class EmployeeListView extends VBox {
   }
 
   private VBox createSearchSection() {
-
     criterion.getItems().setAll(SearchCriterion.values());
-
     criterion.setValue(SearchCriterion.NAME);
 
     criterion.setMinWidth(142);
@@ -146,7 +137,6 @@ public final class EmployeeListView extends VBox {
     criterion.setAccessibleText("Employee search criterion");
 
     searchField.setMinWidth(100);
-
     searchField.setMinHeight(Theme.CONTROL_HEIGHT);
     searchField.setPrefHeight(Theme.CONTROL_HEIGHT);
 
@@ -162,7 +152,6 @@ public final class EmployeeListView extends VBox {
         .valueProperty()
         .addListener((observable, previous, current) -> {
           clearSearch();
-
           updateSearchPrompt();
         });
 
@@ -170,7 +159,6 @@ public final class EmployeeListView extends VBox {
         .textProperty()
         .addListener((observable, previous, current) -> {
           table.getSelectionModel().clearSelection();
-
           hideFeedback();
         });
 
@@ -190,7 +178,6 @@ public final class EmployeeListView extends VBox {
   }
 
   private VBox createTableSection() {
-
     var count = Ui.caption("");
 
     count
@@ -209,7 +196,6 @@ public final class EmployeeListView extends VBox {
   }
 
   private void configureTable() {
-
     table.getColumns().add(Ui.column("ID", EmployeeRow::id, 70));
 
     table.getColumns().add(Ui.column("Employee name", EmployeeRow::name, 170));
@@ -259,14 +245,12 @@ public final class EmployeeListView extends VBox {
       if (event.getCode() == KeyCode.ENTER && selectedEmployee() != null) {
 
         viewEmployee();
-
         event.consume();
       }
     });
   }
 
   private VBox createTableActions() {
-
     var view = new ActionButton("View details", ActionButton.Variant.SECONDARY, this::viewEmployee);
 
     var edit =
@@ -280,9 +264,7 @@ public final class EmployeeListView extends VBox {
     var noSelection = selection.isNull();
 
     view.disableProperty().bind(noSelection);
-
     edit.disableProperty().bind(noSelection);
-
     delete.disableProperty().bind(noSelection);
 
     var selectionLabel = Ui.caption("");
@@ -294,12 +276,9 @@ public final class EmployeeListView extends VBox {
                 () -> {
                   var employee = selection.get();
 
-                  if (employee == null) {
-
-                    return "Select an employee to view available actions.";
-                  }
-
-                  return "Selected: " + employee.name();
+                  return employee == null
+                      ? "Select an employee to view available actions."
+                      : "Selected: " + employee.name();
                 },
                 selection));
 
@@ -313,21 +292,16 @@ public final class EmployeeListView extends VBox {
   }
 
   private void updateSearchPrompt() {
-
     searchField.setPromptText(
         switch (criterion.getValue()) {
           case NAME -> "Enter employee name";
-
           case DATE_OF_BIRTH -> "YYYY-MM-DD";
-
           case SSN -> "XXX-XX-XXXX";
-
           case EMPLOYEE_ID -> "Enter employee ID";
         });
   }
 
   private void search() {
-
     var query = searchField.getText().strip();
 
     hideFeedback();
@@ -335,14 +309,11 @@ public final class EmployeeListView extends VBox {
     table.getSelectionModel().clearSelection();
 
     if (query.isEmpty()) {
-
       clearSearch();
-
       return;
     }
 
     try {
-
       Predicate<EmployeeRow> predicate =
           switch (criterion.getValue()) {
             case NAME -> {
@@ -361,7 +332,6 @@ public final class EmployeeListView extends VBox {
               var normalized = query.replace("-", "");
 
               if (!normalized.matches("\\d{9}")) {
-
                 throw new IllegalArgumentException("Enter a nine-digit SSN.");
               }
 
@@ -372,7 +342,6 @@ public final class EmployeeListView extends VBox {
               int id = Integer.parseInt(query);
 
               if (id <= 0) {
-
                 throw new IllegalArgumentException("Employee ID must be positive.");
               }
 
@@ -382,33 +351,32 @@ public final class EmployeeListView extends VBox {
 
       filteredEmployees.setPredicate(predicate);
 
-    } catch (DateTimeParseException exception) {
+      if (criterion.getValue() == SearchCriterion.SSN) {
+        searchField.clear();
+      }
 
+    } catch (DateTimeParseException exception) {
       showInvalidSearch("Use a valid date in YYYY-MM-DD format.");
 
       return;
 
     } catch (NumberFormatException exception) {
-
       showInvalidSearch("Employee ID must be a valid integer.");
 
       return;
 
     } catch (IllegalArgumentException exception) {
-
       showInvalidSearch(exception.getMessage());
 
       return;
     }
 
     if (filteredEmployees.isEmpty()) {
-
       showFeedback("No matching employees found.", Theme.TEXT_SECONDARY);
     }
   }
 
   private void showInvalidSearch(String message) {
-
     filteredEmployees.setPredicate(employee -> false);
 
     searchField.pseudoClassStateChanged(INVALID, true);
@@ -417,7 +385,6 @@ public final class EmployeeListView extends VBox {
   }
 
   private void clearSearch() {
-
     searchField.clear();
 
     filteredEmployees.setPredicate(employee -> true);
@@ -428,12 +395,10 @@ public final class EmployeeListView extends VBox {
   }
 
   private EmployeeRow selectedEmployee() {
-
     return table.getSelectionModel().getSelectedItem();
   }
 
   private void viewEmployee() {
-
     var employee = selectedEmployee();
 
     if (employee == null) {
@@ -443,9 +408,7 @@ public final class EmployeeListView extends VBox {
     var dialog = new Dialog<ButtonType>();
 
     dialog.initOwner(getScene().getWindow());
-
     dialog.setTitle("Employee details");
-
     dialog.setResizable(true);
 
     var pane = dialog.getDialogPane();
@@ -454,59 +417,58 @@ public final class EmployeeListView extends VBox {
 
     pane.getButtonTypes().add(ButtonType.CLOSE);
 
-    var personal = createDetailsGrid();
+    var personal = Ui.detailGrid();
 
-    addDetail(personal, 0, "Employee ID", Integer.toString(employee.id()));
+    Ui.addDetail(personal, "Employee ID", Integer.toString(employee.id()), 0, 0);
 
-    addDetail(personal, 1, "Date of birth", employee.dateOfBirth().toString());
+    Ui.addDetail(personal, "Full name", employee.name(), 1, 0);
 
-    addDetail(personal, 2, "SSN", employee.maskedSsn());
+    Ui.addDetail(personal, "Date of birth", employee.dateOfBirth().toString(), 0, 1);
 
-    var employment = createDetailsGrid();
+    Ui.addDetail(personal, "SSN", employee.maskedSsn(), 1, 1);
 
-    addDetail(employment, 0, "Division", employee.division());
+    var employment = Ui.detailGrid();
 
-    addDetail(employment, 1, "Job title", employee.jobTitle());
+    Ui.addDetail(employment, "Division", employee.division(), 0, 0);
 
-    addDetail(employment, 2, "Hire date", employee.hireDate().toString());
+    Ui.addDetail(employment, "Job title", employee.jobTitle(), 1, 0);
 
-    addDetail(employment, 3, "Annual salary", Ui.money(employee.salary()));
+    Ui.addDetail(employment, "Hire date", employee.hireDate().toString(), 0, 1);
 
-    var contact = createDetailsGrid();
+    Ui.addDetail(employment, "Annual salary", Ui.money(employee.salary()), 1, 1);
 
-    addDetail(contact, 0, "Email", employee.email());
+    var contact = Ui.detailGrid();
 
-    addDetail(contact, 1, "Phone", employee.phone());
+    Ui.addDetail(contact, "Email", employee.email(), 0, 0);
 
-    addDetail(
+    Ui.addDetail(contact, "Phone", employee.phone(), 1, 0);
+
+    Ui.addDetail(
         contact,
-        2,
         "Address",
         "%s%n%s, %s %s"
-            .formatted(employee.street(), employee.city(), employee.state(), employee.zip()));
+            .formatted(employee.street(), employee.city(), employee.state(), employee.zip()),
+        0,
+        1);
 
-    var emergency = createDetailsGrid();
+    var emergency = Ui.detailGrid();
 
-    addDetail(emergency, 0, "Contact name", employee.emergencyContactName());
+    Ui.addDetail(emergency, "Contact name", employee.emergencyContactName(), 0, 0);
 
-    addDetail(emergency, 1, "Contact phone", employee.emergencyContactPhone());
+    Ui.addDetail(emergency, "Contact phone", employee.emergencyContactPhone(), 1, 0);
 
     var content =
         new VBox(
             Theme.SPACE_4,
             new PageHeader(employee.name(), employee.jobTitle() + " — " + employee.division()),
             Ui.divider(),
-            Ui.sectionTitle("Personal information"),
-            personal,
+            createDetailsSection("Personal information", personal),
             Ui.divider(),
-            Ui.sectionTitle("Employment"),
-            employment,
+            createDetailsSection("Employment", employment),
             Ui.divider(),
-            Ui.sectionTitle("Contact and address"),
-            contact,
+            createDetailsSection("Contact and address", contact),
             Ui.divider(),
-            Ui.sectionTitle("Emergency contact"),
-            emergency);
+            createDetailsSection("Emergency contact", emergency));
 
     content.setPadding(new Insets(0, Theme.SPACE_3, Theme.SPACE_3, 0));
 
@@ -522,57 +484,25 @@ public final class EmployeeListView extends VBox {
     scroll.setPrefViewportHeight(380);
 
     pane.setContent(scroll);
-
     pane.setPrefWidth(550);
 
     dialog.showAndWait();
   }
 
-  private GridPane createDetailsGrid() {
+  private VBox createDetailsSection(String title, GridPane details) {
 
-    var grid = new GridPane();
-
-    grid.setHgap(Theme.SPACE_4);
-    grid.setVgap(Theme.SPACE_3);
-
-    var names = new ColumnConstraints();
-
-    names.setPercentWidth(35);
-
-    var values = new ColumnConstraints();
-
-    values.setPercentWidth(65);
-
-    values.setHgrow(Priority.ALWAYS);
-
-    grid.getColumnConstraints().addAll(names, values);
-
-    return grid;
-  }
-
-  private void addDetail(GridPane grid, int row, String title, String value) {
-
-    var name = Ui.body(title);
-
-    var detail = Ui.label(value, Theme.FONT_BODY, Theme.TEXT_PRIMARY, false);
-
-    grid.add(name, 0, row);
-
-    grid.add(detail, 1, row);
+    return new VBox(Theme.SPACE_3, Ui.sectionTitle(title), details);
   }
 
   private void editEmployee() {
-
     var employee = selectedEmployee();
 
     if (employee != null) {
-
       onEdit.accept(employee);
     }
   }
 
   private void deleteEmployee() {
-
     var employee = selectedEmployee();
 
     if (employee == null) {
@@ -586,9 +516,7 @@ public final class EmployeeListView extends VBox {
     dialog.initOwner(getScene().getWindow());
 
     dialog.setTitle("Delete employee");
-
     dialog.setHeaderText(null);
-
     dialog.setGraphic(null);
 
     var pane = dialog.getDialogPane();
@@ -601,11 +529,10 @@ public final class EmployeeListView extends VBox {
             Ui.sectionTitle("Delete " + employee.name() + "?"),
             Ui.body("Employee #" + employee.id()),
             Ui.body(
-                "This removes the employee from the current demonstration records. Historical"
-                    + " payroll statements will remain unchanged."));
+                "This removes the employee record. "
+                    + "Historical payroll statements will remain unchanged."));
 
     pane.setContent(content);
-
     pane.setPrefWidth(450);
 
     var deleteButton = (Button) pane.lookupButton(confirm);
@@ -620,25 +547,27 @@ public final class EmployeeListView extends VBox {
 
     dialog.setOnShown(event -> cancelButton.requestFocus());
 
-    dialog
-        .showAndWait()
-        .ifPresent(result -> {
-          if (result == confirm && employees.remove(employee)) {
+    var result = dialog.showAndWait();
 
-            table.getSelectionModel().clearSelection();
+    if (result.isEmpty() || result.get() != confirm) {
+      return;
+    }
 
-            showFeedback(
-                employee.name() + " was removed from the employee records.", Theme.SUCCESS);
-          }
-        });
+    try {
+      onDelete.accept(employee);
+
+      table.getSelectionModel().clearSelection();
+
+      showFeedback(employee.name() + " was removed from the employee records.", Theme.SUCCESS);
+
+    } catch (IllegalArgumentException exception) {
+      showFeedback(exception.getMessage(), Theme.ERROR);
+    }
   }
 
   private void configureFeedback() {
-
     feedback.setWrapText(true);
-
     feedback.setMinHeight(20);
-
     feedback.setMaxWidth(Double.MAX_VALUE);
   }
 
@@ -655,7 +584,6 @@ public final class EmployeeListView extends VBox {
   }
 
   private void hideFeedback() {
-
     feedback.setText("");
 
     searchField.pseudoClassStateChanged(INVALID, false);
