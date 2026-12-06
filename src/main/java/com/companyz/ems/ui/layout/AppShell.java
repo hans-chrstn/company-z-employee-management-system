@@ -1,12 +1,14 @@
 package com.companyz.ems.ui.layout;
 
 import com.companyz.ems.security.Role;
+import com.companyz.ems.ui.component.PageHeader;
 import com.companyz.ems.ui.navigation.Route;
 import com.companyz.ems.ui.theme.Theme;
+import com.companyz.ems.ui.view.DashboardView;
 import java.util.Objects;
 import javafx.geometry.Insets;
-import javafx.geometry.Pos;
-import javafx.scene.control.Label;
+import javafx.scene.Node;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 
@@ -28,7 +30,6 @@ public final class AppShell extends BorderPane {
     sidebar = new Sidebar(role, this::showPage, onSignOut);
 
     content.setPadding(new Insets(24));
-    content.setAlignment(Pos.TOP_LEFT);
 
     content.setStyle(
         """
@@ -36,10 +37,27 @@ public final class AppShell extends BorderPane {
         """
             .formatted(Theme.BACKGROUND));
 
+    var scrollPane = new ScrollPane(content);
+
+    scrollPane.setFitToWidth(true);
+    scrollPane.setFitToHeight(true);
+
+    scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+
+    scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+
+    scrollPane.setStyle(
+        """
+        -fx-background-color: transparent;
+        -fx-background: %s;
+        -fx-padding: 0;
+        """
+            .formatted(Theme.BACKGROUND));
+
     var workspace = new BorderPane();
 
     workspace.setTop(header);
-    workspace.setCenter(content);
+    workspace.setCenter(scrollPane);
 
     setLeft(sidebar);
     setCenter(workspace);
@@ -54,19 +72,26 @@ public final class AppShell extends BorderPane {
       throw new IllegalArgumentException("Route is not accessible: " + route);
     }
 
+    var view = createView(route);
+
     header.setPageTitle(route);
     sidebar.setActivePage(route);
 
-    var placeholder = new Label(route.getTitle());
+    content.getChildren().setAll(view);
+  }
 
-    placeholder.setStyle(
-        """
-        -fx-font-size: 28px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
+  private Node createView(Route route) {
+    return switch (route) {
+      case DASHBOARD -> new DashboardView(role, this::showPage);
 
-    content.getChildren().setAll(placeholder);
+      case EMPLOYEES,
+          ADD_EMPLOYEE,
+          SALARY_MANAGEMENT,
+          REPORTS,
+          PERSONAL_INFORMATION,
+          PAY_HISTORY,
+          NEW_HIRES ->
+          new PageHeader(route.getTitle(), "This page is under development.");
+    };
   }
 }
