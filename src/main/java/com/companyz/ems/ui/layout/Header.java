@@ -1,6 +1,7 @@
 package com.companyz.ems.ui.layout;
 
 import com.companyz.ems.security.Role;
+import com.companyz.ems.ui.navigation.Route;
 import com.companyz.ems.ui.theme.Theme;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -11,7 +12,7 @@ import javafx.scene.layout.Region;
 
 public final class Header extends HBox {
 
-  private final Label pageTitle = new Label("Dashboard");
+  private final Label pageTitle = new Label(Route.DASHBOARD.getTitle());
 
   public Header(Role role) {
     setAlignment(Pos.CENTER_LEFT);
@@ -53,7 +54,7 @@ public final class Header extends HBox {
     getChildren().addAll(pageTitle, spacer, roleLabel);
   }
 
-  public void setPageTitle(String title) {
-    pageTitle.setText(title);
+  public void setPageTitle(Route route) {
+    pageTitle.setText(route.getTitle());
   }
 }

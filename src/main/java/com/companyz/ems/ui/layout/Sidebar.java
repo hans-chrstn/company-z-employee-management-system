@@ -1,8 +1,9 @@
 package com.companyz.ems.ui.layout;
 
 import com.companyz.ems.security.Role;
+import com.companyz.ems.ui.navigation.Route;
 import com.companyz.ems.ui.theme.Theme;
-import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -17,15 +18,17 @@ import javafx.scene.layout.VBox;
 
 public final class Sidebar extends VBox {
 
-  private final Map<String, Button> navigationButtons = new LinkedHashMap<>();
+  private final Map<Route, Button> navigationButtons = new EnumMap<>(Route.class);
 
-  private final Consumer<String> onNavigate;
+  private final Consumer<Route> onNavigate;
 
-  private String activePage = "Dashboard";
+  private Route activePage = Route.DASHBOARD;
 
-  public Sidebar(Role role, Consumer<String> onNavigate, Runnable onSignOut) {
-    this.onNavigate = Objects.requireNonNull(onNavigate);
+  public Sidebar(Role role, Consumer<Route> onNavigate, Runnable onSignOut) {
+    Objects.requireNonNull(role);
     Objects.requireNonNull(onSignOut);
+
+    this.onNavigate = Objects.requireNonNull(onNavigate);
 
     setPrefWidth(240);
     setMinWidth(240);
@@ -33,24 +36,17 @@ public final class Sidebar extends VBox {
     setSpacing(8);
     setPadding(new Insets(20, 12, 16, 12));
 
-    setStyle("-fx-background-color: " + Theme.SIDEBAR + ";");
+    setStyle(
+        """
+        -fx-background-color: %s;
+        """
+            .formatted(Theme.SIDEBAR));
 
     getChildren().addAll(createBranding(), new Separator(), createSectionLabel("WORKSPACE"));
 
-    addNavigationButton("Dashboard");
-
-    switch (role) {
-      case HR_ADMIN -> {
-        addNavigationButton("Employees");
-        addNavigationButton("Add Employee");
-        addNavigationButton("Salary Management");
-        addNavigationButton("Reports");
-      }
-
-      case EMPLOYEE -> {
-        addNavigationButton("Personal Information");
-        addNavigationButton("Pay History");
-        addNavigationButton("New Hires");
+    for (var route : Route.values()) {
+      if (route.isAccessibleBy(role)) {
+        addNavigationButton(route);
       }
     }
 
@@ -103,25 +99,25 @@ public final class Sidebar extends VBox {
     return label;
   }
 
-  private void addNavigationButton(String page) {
-    var button = new Button(page);
+  private void addNavigationButton(Route route) {
+    var button = new Button(route.getTitle());
 
     button.setAlignment(Pos.CENTER_LEFT);
     button.setMaxWidth(Double.MAX_VALUE);
     button.setPrefHeight(42);
 
-    button.setOnAction(event -> onNavigate.accept(page));
+    button.setOnAction(event -> onNavigate.accept(route));
 
     button
         .hoverProperty()
-        .addListener((observable, oldValue, hovered) -> updateButtonStyle(page, button));
+        .addListener((observable, oldValue, hovered) -> updateButtonStyle(route, button));
 
-    navigationButtons.put(page, button);
+    navigationButtons.put(route, button);
     getChildren().add(button);
   }
 
-  public void setActivePage(String page) {
-    activePage = page;
+  public void setActivePage(Route route) {
+    activePage = Objects.requireNonNull(route);
     refreshNavigationStyles();
   }
 
@@ -129,8 +125,8 @@ public final class Sidebar extends VBox {
     navigationButtons.forEach(this::updateButtonStyle);
   }
 
-  private void updateButtonStyle(String page, Button button) {
-    boolean active = page.equals(activePage);
+  private void updateButtonStyle(Route route, Button button) {
+    boolean active = route == activePage;
 
     String background =
         active ? Theme.PRIMARY : button.isHover() ? Theme.SIDEBAR_HOVER : "transparent";

@@ -1,6 +1,7 @@
 package com.companyz.ems.ui.layout;
 
 import com.companyz.ems.security.Role;
+import com.companyz.ems.ui.navigation.Route;
 import com.companyz.ems.ui.theme.Theme;
 import java.util.Objects;
 import javafx.geometry.Insets;
@@ -13,11 +14,13 @@ public final class AppShell extends BorderPane {
 
   private final StackPane content = new StackPane();
 
+  private final Role role;
   private final Header header;
   private final Sidebar sidebar;
 
   public AppShell(Role role, Runnable onSignOut) {
-    Objects.requireNonNull(role);
+    this.role = Objects.requireNonNull(role);
+
     Objects.requireNonNull(onSignOut);
 
     header = new Header(role);
@@ -27,7 +30,11 @@ public final class AppShell extends BorderPane {
     content.setPadding(new Insets(24));
     content.setAlignment(Pos.TOP_LEFT);
 
-    content.setStyle("-fx-background-color: " + Theme.BACKGROUND + ";");
+    content.setStyle(
+        """
+        -fx-background-color: %s;
+        """
+            .formatted(Theme.BACKGROUND));
 
     var workspace = new BorderPane();
 
@@ -37,14 +44,20 @@ public final class AppShell extends BorderPane {
     setLeft(sidebar);
     setCenter(workspace);
 
-    showPage("Dashboard");
+    showPage(Route.DASHBOARD);
   }
 
-  private void showPage(String name) {
-    header.setPageTitle(name);
-    sidebar.setActivePage(name);
+  private void showPage(Route route) {
+    Objects.requireNonNull(route);
 
-    var placeholder = new Label(name);
+    if (!route.isAccessibleBy(role)) {
+      throw new IllegalArgumentException("Route is not accessible: " + route);
+    }
+
+    header.setPageTitle(route);
+    sidebar.setActivePage(route);
+
+    var placeholder = new Label(route.getTitle());
 
     placeholder.setStyle(
         """
