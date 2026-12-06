@@ -1,13 +1,9 @@
-CREATE TABLE user_accounts (
+CREATE TABLE IF NOT EXISTS user_accounts (
     userID INT NOT NULL AUTO_INCREMENT,
-
     username VARCHAR(64) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
-
     role ENUM('HR_ADMIN', 'EMPLOYEE') NOT NULL,
-
     empID INT DEFAULT NULL,
-
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
 
     PRIMARY KEY (userID),
