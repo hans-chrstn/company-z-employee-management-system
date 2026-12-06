@@ -132,8 +132,6 @@ final class DemoWorkspaceService implements WorkspaceService {
       return;
     }
 
-    // Validate the entire adjustment before
-    // modifying any employee records.
     for (var entry : newSalaries.entrySet()) {
 
       int index = findEmployeeIndex(entry.getKey());
@@ -165,8 +163,6 @@ final class DemoWorkspaceService implements WorkspaceService {
 
     employees.clear();
     employees.addAll(updated);
-
-    // Historical payroll records are not modified.
   }
 
   private int findEmployeeIndex(int employeeId) {
