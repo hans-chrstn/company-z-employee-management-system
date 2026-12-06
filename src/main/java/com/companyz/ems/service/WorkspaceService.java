@@ -36,5 +36,7 @@ public interface WorkspaceService {
   void applySalaryIncreases(
       List<EmployeeRow> expectedEmployees, Map<Integer, BigDecimal> newSalaries);
 
+  void createEmployeeAccount(int employeeId, String username, char[] password);
+
   void signOut();
 }

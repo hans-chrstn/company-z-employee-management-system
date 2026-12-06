@@ -9,7 +9,10 @@ public final class DatabaseStartup {
 
   public static Database open() throws SQLException {
 
-    var configuration = DatabaseConfiguration.load();
+    return open(DatabaseConfiguration.load());
+  }
+
+  public static Database open(DatabaseConfiguration configuration) throws SQLException {
 
     var database = configuration.runtimeDatabase();
 
@@ -31,8 +34,7 @@ public final class DatabaseStartup {
 
     if ("employeeData".equalsIgnoreCase(databaseName)) {
 
-      throw new SQLException(
-          "Automatic setup cannot modify " + "the original employeeData database.");
+      throw new SQLException("Automatic setup cannot modify the original employeeData database.");
     }
 
     var initializer = new DatabaseInitializer(configuration.setupDatabase());

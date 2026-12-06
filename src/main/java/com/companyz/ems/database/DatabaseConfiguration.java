@@ -2,29 +2,39 @@ package com.companyz.ems.database;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Properties;
 import java.util.regex.Pattern;
 
-final class DatabaseConfiguration {
+public final class DatabaseConfiguration {
 
   private static final Path CONFIG_FILE = Path.of("database.properties");
 
-  private static final String DEFAULT_URL = "jdbc:mysql://localhost:3306/employeeData_dev";
+  public static final String DEFAULT_URL = "jdbc:mysql://localhost:3306/employeeData_dev";
 
   private static final Pattern DATABASE_URL =
       Pattern.compile(
-          "^jdbc:mysql://([^/?#,@]+)/" + "([A-Za-z][A-Za-z0-9_]{0,63})" + "(\\?[^#]*)?$");
+          "^jdbc:mysql://"
+              + "((?:[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:]+\\])"
+              + "(?::[0-9]{1,5})?)/"
+              + "([A-Za-z][A-Za-z0-9_]{0,63})"
+              + "(\\?[^#]*)?$");
 
   private final Properties properties;
 
-  private DatabaseConfiguration(Properties properties) {
+  private final boolean environmentOverrides;
+
+  private DatabaseConfiguration(Properties properties, boolean environmentOverrides) {
 
     this.properties = properties;
+    this.environmentOverrides = environmentOverrides;
   }
 
-  static DatabaseConfiguration load() {
+  public static DatabaseConfiguration load() {
 
     var properties = new Properties();
 
@@ -40,10 +50,28 @@ final class DatabaseConfiguration {
       }
     }
 
-    return new DatabaseConfiguration(properties);
+    return new DatabaseConfiguration(properties, true);
   }
 
-  Database runtimeDatabase() {
+  public static DatabaseConfiguration fromInput(
+      String url, String username, String password, boolean autoSetup) {
+
+    var properties = new Properties();
+
+    properties.setProperty("db.url", url.strip());
+    properties.setProperty("db.user", username.strip());
+    properties.setProperty("db.password", password);
+    properties.setProperty("db.autoSetup", Boolean.toString(autoSetup));
+
+    var configuration = new DatabaseConfiguration(properties, false);
+
+    configuration.databaseName();
+    configuration.runtimeDatabase();
+
+    return configuration;
+  }
+
+  public Database runtimeDatabase() {
 
     return new Database(url(), username(), password());
   }
@@ -71,14 +99,13 @@ final class DatabaseConfiguration {
     return new Database(serverUrl(), setupUser, setupPassword);
   }
 
-  String databaseName() {
+  public String databaseName() {
 
     var matcher = DATABASE_URL.matcher(url());
 
     if (!matcher.matches()) {
 
-      throw new IllegalArgumentException(
-          "Automatic setup requires a single-host MySQL URL " + "with an explicit database name.");
+      throw new IllegalArgumentException("Enter a MySQL JDBC URL with an explicit database name.");
     }
 
     return matcher.group(2);
@@ -93,14 +120,13 @@ final class DatabaseConfiguration {
       throw new IllegalArgumentException("Invalid database URL for automatic setup.");
     }
 
-    var authority = matcher.group(1);
-
-    var options = matcher.group(3);
-
-    return "jdbc:mysql://" + authority + "/" + (options == null ? "" : options);
+    return "jdbc:mysql://"
+        + matcher.group(1)
+        + "/"
+        + (matcher.group(3) == null ? "" : matcher.group(3));
   }
 
-  boolean autoSetupEnabled() {
+  public boolean autoSetupEnabled() {
 
     var setting = value("COMPANYZ_DB_AUTO_SETUP", "db.autoSetup", "true");
 
@@ -115,12 +141,12 @@ final class DatabaseConfiguration {
     throw new IllegalArgumentException("db.autoSetup must be true or false.");
   }
 
-  private String url() {
+  public String url() {
 
     return value("COMPANYZ_DB_URL", "db.url", DEFAULT_URL).strip();
   }
 
-  private String username() {
+  public String username() {
 
     return required("COMPANYZ_DB_USER", "db.user").strip();
   }
@@ -130,13 +156,58 @@ final class DatabaseConfiguration {
     return required("COMPANYZ_DB_PASSWORD", "db.password");
   }
 
+  public void save() throws IOException {
+
+    var target = CONFIG_FILE.toAbsolutePath();
+
+    var parent = target.getParent();
+
+    Path temporary;
+
+    if (Files.getFileStore(parent).supportsFileAttributeView("posix")) {
+
+      temporary =
+          Files.createTempFile(
+              parent,
+              ".companyz-",
+              ".tmp",
+              PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+
+    } else {
+
+      temporary = Files.createTempFile(parent, ".companyz-", ".tmp");
+    }
+
+    try {
+
+      try (var writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
+
+        properties.store(writer, "Company Z local database configuration");
+      }
+
+      try {
+
+        Files.move(
+            temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+
+      } catch (AtomicMoveNotSupportedException exception) {
+
+        Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+      }
+
+    } finally {
+
+      Files.deleteIfExists(temporary);
+    }
+  }
+
   private String required(String environmentName, String propertyName) {
 
     var result = value(environmentName, propertyName, null);
 
     if (result == null || result.isBlank()) {
 
-      throw new IllegalStateException("Configure " + propertyName + " in database.properties.");
+      throw new IllegalStateException("Configure " + propertyName + ".");
     }
 
     return result;
@@ -144,11 +215,13 @@ final class DatabaseConfiguration {
 
   private String value(String environmentName, String propertyName, String fallback) {
 
-    var environment = System.getenv(environmentName);
+    if (environmentOverrides) {
 
-    if (environment != null) {
+      var environment = System.getenv(environmentName);
 
-      return environment;
+      if (environment != null) {
+        return environment;
+      }
     }
 
     return properties.getProperty(propertyName, fallback);

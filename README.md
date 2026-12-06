@@ -12,30 +12,12 @@ CSc 3350 — Software Development, Fall 2026.
 - Java 21 (JDK)
 - MySQL 8.0 or 8.4
 - Git
-- Internet connection for the first build
 
-Maven, JavaFX and JDBC dependencies are handled automatically.
-
-## Setup
-
-1. Clone the repository.
-2. Ensure MySQL is running.
-3. Copy `database.properties.example` to `database.properties`.
-4. Enter your MySQL credentials:
-
-```properties
-db.user=your_username
-db.password=your_password
-```
-
-Your MySQL user must have permission to create and modify the application database.
-
-The application automatically creates missing tables and databases
-and applies supported schema migrations.
-
-Default database: `employeeData_dev` on `localhost:3306`.
+Maven handles the application dependencies.
 
 ## Run
+
+Clone the repository, start MySQL and run from the repository root.
 
 ### Windows
 
@@ -49,15 +31,35 @@ Default database: `employeeData_dev` on `localhost:3306`.
 ./mvnw javafx:run
 ```
 
-## Build and Test
+## First Launch
 
-### Windows
+1. Enter your MySQL connection details.
+2. Test the connection and continue.
+3. Create the initial HR administrator account.
+4. Sign in.
+
+The application creates missing databases and tables and applies
+supported schema migrations. Your MySQL account must have
+the necessary permissions.
+
+Optional demonstration data is available for empty databases.
+Use the existing project database for the assignment data.
+
+Connection settings are saved in `database.properties`.
+Keep this file private.
+
+HR administrators can create employee login accounts from
+the Employees page.
+
+## Tests
+
+Windows:
 
 ```powershell
 .\mvnw.cmd clean verify
 ```
 
-### Linux / macOS
+Linux / macOS:
 
 ```bash
 ./mvnw clean verify

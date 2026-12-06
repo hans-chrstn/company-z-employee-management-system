@@ -3,6 +3,8 @@ package com.companyz.ems.ui.layout;
 import com.companyz.ems.security.Role;
 import com.companyz.ems.security.UserSession;
 import com.companyz.ems.service.WorkspaceService;
+import com.companyz.ems.ui.component.ActionButton;
+import com.companyz.ems.ui.component.BackgroundTask;
 import com.companyz.ems.ui.component.ToastHost;
 import com.companyz.ems.ui.component.Ui;
 import com.companyz.ems.ui.model.EmployeeRow;
@@ -11,6 +13,7 @@ import com.companyz.ems.ui.model.PayrollRow;
 import com.companyz.ems.ui.navigation.Route;
 import com.companyz.ems.ui.theme.Theme;
 import com.companyz.ems.ui.view.DashboardView;
+import com.companyz.ems.ui.view.EmployeeAccountDialog;
 import com.companyz.ems.ui.view.EmployeeFormView;
 import com.companyz.ems.ui.view.EmployeeListView;
 import com.companyz.ems.ui.view.NewHiresView;
@@ -19,6 +22,7 @@ import com.companyz.ems.ui.view.PersonalInformationView;
 import com.companyz.ems.ui.view.ReportsView;
 import com.companyz.ems.ui.view.SalaryManagementView;
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,8 +30,6 @@ import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import javafx.collections.FXCollections;
-import javafx.collections.ObservableList;
-import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
@@ -58,8 +60,6 @@ public final class AppShell extends BorderPane {
   private final ToastHost notifications = new ToastHost();
 
   private final WorkspaceService service;
-
-  private final ObservableList<EmployeeRow> employees = FXCollections.observableArrayList();
 
   private final UserSession session;
 
@@ -97,7 +97,6 @@ public final class AppShell extends BorderPane {
             });
 
     configureLayout();
-
     configureContent();
 
     var workspace = new BorderPane();
@@ -113,7 +112,6 @@ public final class AppShell extends BorderPane {
     workspaceLayer.setMinSize(0, 0);
 
     setLeft(sidebar);
-
     setCenter(workspaceLayer);
 
     showPage(Route.DASHBOARD);
@@ -133,9 +131,7 @@ public final class AppShell extends BorderPane {
     content.setStyle("-fx-background-color: " + Theme.BACKGROUND + ";");
 
     scrollPane.setFitToWidth(true);
-
     scrollPane.setFitToHeight(false);
-
     scrollPane.setPannable(false);
 
     scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
@@ -180,9 +176,7 @@ public final class AppShell extends BorderPane {
     dialog.initOwner(getScene().getWindow());
 
     dialog.setTitle("Unsaved changes");
-
     dialog.setHeaderText(null);
-
     dialog.setGraphic(null);
 
     var pane = dialog.getDialogPane();
@@ -205,7 +199,6 @@ public final class AppShell extends BorderPane {
     discardButton.getStyleClass().add("action-danger");
 
     discardButton.setDefaultButton(false);
-
     keepEditingButton.setDefaultButton(true);
 
     dialog.setOnShown(event -> keepEditingButton.requestFocus());
@@ -237,8 +230,6 @@ public final class AppShell extends BorderPane {
     runDatabaseTask(
         () -> fetchPageData(route, editingEmployeeId),
         data -> {
-          employees.setAll(data.employees());
-
           Node view;
 
           if (editingEmployeeId == null) {
@@ -304,11 +295,12 @@ public final class AppShell extends BorderPane {
     content.getChildren().setAll(view);
 
     scrollPane.setVvalue(0);
-
     scrollPane.setHvalue(0);
   }
 
   private Node createView(Route route, PageData data) {
+
+    var employees = FXCollections.observableArrayList(data.employees());
 
     return switch (route) {
       case DASHBOARD ->
@@ -320,9 +312,27 @@ public final class AppShell extends BorderPane {
               data.newHires(),
               this::showPage);
 
-      case EMPLOYEES ->
-          new EmployeeListView(
-              employees, this::showPage, this::showEditEmployee, this::deleteEmployee);
+      case EMPLOYEES -> {
+        var list =
+            new EmployeeListView(
+                employees, this::showPage, this::showEditEmployee, this::deleteEmployee);
+
+        var createAccount =
+            new ActionButton(
+                "Create employee login",
+                ActionButton.Variant.SECONDARY,
+                () -> showCreateAccount(data.employees()));
+
+        createAccount.setDisable(employees.isEmpty());
+
+        yield new VBox(
+            Theme.SPACE_5,
+            list,
+            Ui.divider(),
+            Ui.sectionTitle("Employee accounts"),
+            Ui.body("Create a login account for an existing employee."),
+            createAccount);
+      }
 
       case ADD_EMPLOYEE ->
           new EmployeeFormView(
@@ -344,6 +354,34 @@ public final class AppShell extends BorderPane {
 
       case PAY_HISTORY -> new PayHistoryView(requireEmployeeId(), data.payroll());
     };
+  }
+
+  private void showCreateAccount(List<EmployeeRow> employees) {
+
+    if (busy || !session.isAdmin()) {
+
+      return;
+    }
+
+    EmployeeAccountDialog.show(getScene().getWindow(), employees)
+        .ifPresent(request -> {
+          runDatabaseTask(
+              () -> {
+                try {
+
+                  service.createEmployeeAccount(
+                      request.employeeId(), request.username(), request.password());
+
+                  return null;
+
+                } finally {
+
+                  Arrays.fill(request.password(), '\0');
+                }
+              },
+              ignored ->
+                  notifications.showSuccess("Account created", "The employee can now sign in."));
+        });
   }
 
   private void showEditEmployee(EmployeeRow employee) {
@@ -435,42 +473,25 @@ public final class AppShell extends BorderPane {
 
     setBusy(true);
 
-    Task<T> task =
-        new Task<>() {
+    BackgroundTask.run(
+        operation,
+        result -> {
+          setBusy(false);
 
-          @Override
-          protected T call() throws Exception {
+          try {
 
-            return operation.call();
+            onSuccess.accept(result);
+
+          } catch (RuntimeException exception) {
+
+            showFailure(exception);
           }
-        };
+        },
+        failure -> {
+          setBusy(false);
 
-    task.setOnSucceeded(event -> {
-      setBusy(false);
-
-      try {
-
-        onSuccess.accept(task.getValue());
-
-      } catch (RuntimeException exception) {
-
-        showFailure(exception);
-      }
-    });
-
-    task.setOnFailed(event -> {
-      setBusy(false);
-
-      showFailure(task.getException());
-    });
-
-    task.setOnCancelled(event -> setBusy(false));
-
-    var thread = new Thread(task, "companyz-database");
-
-    thread.setDaemon(true);
-
-    thread.start();
+          showFailure(failure);
+        });
   }
 
   private void setBusy(boolean value) {
