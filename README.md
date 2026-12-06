@@ -38,19 +38,6 @@ Clone the repository, start MySQL and run from the repository root.
 3. Create the initial HR administrator account.
 4. Sign in.
 
-The application creates missing databases and tables and applies
-supported schema migrations. Your MySQL account must have
-the necessary permissions.
-
-Optional demonstration data is available for empty databases.
-Use the existing project database for the assignment data.
-
-Connection settings are saved in `database.properties`.
-Keep this file private.
-
-HR administrators can create employee login accounts from
-the Employees page.
-
 ## Tests
 
 Windows:

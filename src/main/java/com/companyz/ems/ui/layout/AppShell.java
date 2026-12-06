@@ -53,9 +53,7 @@ public final class AppShell extends BorderPane {
       List<String> divisions,
       List<String> jobTitles) {}
 
-  private final StackPane content = new StackPane();
-
-  private final ScrollPane scrollPane = new ScrollPane(content);
+  private final ScrollPane scrollPane = new ScrollPane();
 
   private final ToastHost notifications = new ToastHost();
 
@@ -69,7 +67,13 @@ public final class AppShell extends BorderPane {
 
   private final Sidebar sidebar;
 
+  private Node currentView;
+
+  private Route pendingRoute;
+
   private boolean busy;
+
+  private boolean loadingPage;
 
   public AppShell(WorkspaceService service, Runnable onSignOut) {
 
@@ -112,6 +116,7 @@ public final class AppShell extends BorderPane {
     workspaceLayer.setMinSize(0, 0);
 
     setLeft(sidebar);
+
     setCenter(workspaceLayer);
 
     showPage(Route.DASHBOARD);
@@ -124,14 +129,12 @@ public final class AppShell extends BorderPane {
 
   private void configureContent() {
 
-    content.setAlignment(Pos.TOP_LEFT);
-
-    content.setPadding(new Insets(Theme.SPACE_6, Theme.SPACE_8, Theme.SPACE_8, Theme.SPACE_8));
-
-    content.setStyle("-fx-background-color: " + Theme.BACKGROUND + ";");
+    scrollPane.setMinSize(0, 0);
 
     scrollPane.setFitToWidth(true);
+
     scrollPane.setFitToHeight(false);
+
     scrollPane.setPannable(false);
 
     scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
@@ -155,13 +158,6 @@ public final class AppShell extends BorderPane {
       return false;
     }
 
-    if (content.getChildren().isEmpty()) {
-
-      return true;
-    }
-
-    var currentView = content.getChildren().getFirst();
-
     if (!(currentView instanceof EmployeeFormView form) || !form.hasUnsavedChanges()) {
 
       return true;
@@ -176,7 +172,9 @@ public final class AppShell extends BorderPane {
     dialog.initOwner(getScene().getWindow());
 
     dialog.setTitle("Unsaved changes");
+
     dialog.setHeaderText(null);
+
     dialog.setGraphic(null);
 
     var pane = dialog.getDialogPane();
@@ -199,6 +197,7 @@ public final class AppShell extends BorderPane {
     discardButton.getStyleClass().add("action-danger");
 
     discardButton.setDefaultButton(false);
+
     keepEditingButton.setDefaultButton(true);
 
     dialog.setOnShown(event -> keepEditingButton.requestFocus());
@@ -217,6 +216,16 @@ public final class AppShell extends BorderPane {
       return;
     }
 
+    if (busy) {
+
+      if (loadingPage) {
+
+        pendingRoute = route;
+      }
+
+      return;
+    }
+
     if (!confirmLeave()) {
 
       return;
@@ -226,6 +235,13 @@ public final class AppShell extends BorderPane {
   }
 
   private void loadPage(Route route, Integer editingEmployeeId) {
+
+    if (busy) {
+
+      return;
+    }
+
+    loadingPage = true;
 
     runDatabaseTask(
         () -> fetchPageData(route, editingEmployeeId),
@@ -255,7 +271,22 @@ public final class AppShell extends BorderPane {
           }
 
           displayView(route, view);
-        });
+        },
+        this::finishPageLoad);
+  }
+
+  private void finishPageLoad() {
+
+    loadingPage = false;
+
+    var next = pendingRoute;
+
+    pendingRoute = null;
+
+    if (next != null) {
+
+      showPage(next);
+    }
   }
 
   private PageData fetchPageData(Route route, Integer editingEmployeeId) {
@@ -288,14 +319,33 @@ public final class AppShell extends BorderPane {
 
   private void displayView(Route route, Node view) {
 
+    Objects.requireNonNull(view);
+
+    var container = new VBox(view);
+
+    container.setAlignment(Pos.TOP_LEFT);
+
+    container.setFillWidth(true);
+
+    container.setMinWidth(0);
+
+    container.setPadding(new Insets(Theme.SPACE_6, Theme.SPACE_8, Theme.SPACE_8, Theme.SPACE_8));
+
+    container.setStyle("-fx-background-color: " + Theme.BACKGROUND + ";");
+
+    scrollPane.setContent(container);
+
+    currentView = view;
+
     header.setPageTitle(route);
 
     sidebar.setActivePage(route);
 
-    content.getChildren().setAll(view);
-
     scrollPane.setVvalue(0);
+
     scrollPane.setHvalue(0);
+
+    scrollPane.requestLayout();
   }
 
   private Node createView(Route route, PageData data) {
@@ -325,13 +375,14 @@ public final class AppShell extends BorderPane {
 
         createAccount.setDisable(employees.isEmpty());
 
-        yield new VBox(
-            Theme.SPACE_5,
-            list,
-            Ui.divider(),
-            Ui.sectionTitle("Employee accounts"),
-            Ui.body("Create a login account for an existing employee."),
-            createAccount);
+        list.getChildren()
+            .addAll(
+                Ui.divider(),
+                Ui.sectionTitle("Employee accounts"),
+                Ui.body("Create a login account for an existing employee."),
+                createAccount);
+
+        yield list;
       }
 
       case ADD_EMPLOYEE ->
@@ -466,6 +517,12 @@ public final class AppShell extends BorderPane {
 
   private <T> void runDatabaseTask(Callable<T> operation, Consumer<T> onSuccess) {
 
+    runDatabaseTask(operation, onSuccess, () -> {});
+  }
+
+  private <T> void runDatabaseTask(
+      Callable<T> operation, Consumer<T> onSuccess, Runnable onFinished) {
+
     if (busy) {
 
       return;
@@ -485,12 +542,23 @@ public final class AppShell extends BorderPane {
           } catch (RuntimeException exception) {
 
             showFailure(exception);
+
+          } finally {
+
+            onFinished.run();
           }
         },
         failure -> {
           setBusy(false);
 
-          showFailure(failure);
+          try {
+
+            showFailure(failure);
+
+          } finally {
+
+            onFinished.run();
+          }
         });
   }
 
@@ -498,12 +566,14 @@ public final class AppShell extends BorderPane {
 
     busy = value;
 
-    setDisable(value);
+    scrollPane.setDisable(value);
 
     setCursor(value ? Cursor.WAIT : Cursor.DEFAULT);
   }
 
   private void showFailure(Throwable exception) {
+
+    System.err.println("Workspace operation failed: " + exception.getClass().getName());
 
     if (exception instanceof IllegalArgumentException && exception.getMessage() != null) {
 
@@ -511,7 +581,10 @@ public final class AppShell extends BorderPane {
 
     } else {
 
-      System.err.println("Workspace operation failed: " + exception.getClass().getSimpleName());
+      for (var frame : exception.getStackTrace()) {
+
+        System.err.println("    at " + frame);
+      }
 
       showError("The operation could not be completed. " + "Please try again.");
     }
