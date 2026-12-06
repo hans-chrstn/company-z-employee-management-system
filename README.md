@@ -32,14 +32,21 @@ Software Development, Fall 2026.
 
 ### Linux / macOS
 
-| Compile | `./mvnw compile` |
-| Clean | `./mvnw clean` |
-| Run | `./mvnw javafx:run` |
-| Test | `./mvnw test` |
+```bash
+./mvnw clean verify
+COMPANYZ_DEMO=true ./mvnw javafx:run
+```
 
 ### Windows
 
 Yall can add how to here.
+
+### Demo Accounts
+
+| Username | Password | Role             |
+| -------- | -------- | ---------------- |
+| admin    | demo     | HR Administrator |
+| employee | demo     | Employee         |
 
 ## Course Information
 
