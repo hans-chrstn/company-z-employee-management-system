@@ -5,12 +5,14 @@ import com.companyz.ems.ui.component.PageHeader;
 import com.companyz.ems.ui.mock.DemoEmployees;
 import com.companyz.ems.ui.mock.DemoPayroll;
 import com.companyz.ems.ui.model.EmployeeRow;
+import com.companyz.ems.ui.model.NewHireRow;
 import com.companyz.ems.ui.model.PayrollRow;
 import com.companyz.ems.ui.navigation.Route;
 import com.companyz.ems.ui.theme.Theme;
 import com.companyz.ems.ui.view.DashboardView;
 import com.companyz.ems.ui.view.EmployeeFormView;
 import com.companyz.ems.ui.view.EmployeeListView;
+import com.companyz.ems.ui.view.NewHiresView;
 import com.companyz.ems.ui.view.ReportsView;
 import com.companyz.ems.ui.view.SalaryManagementView;
 import java.util.List;
@@ -131,9 +133,17 @@ public final class AppShell extends BorderPane {
 
       case REPORTS -> new ReportsView(employees, payroll);
 
-      case PERSONAL_INFORMATION, PAY_HISTORY, NEW_HIRES ->
+      case NEW_HIRES -> new NewHiresView(createNewHireRows());
+
+      case PERSONAL_INFORMATION, PAY_HISTORY ->
           new PageHeader(route.getTitle(), "This page is under development.");
     };
+  }
+
+  private List<NewHireRow> createNewHireRows() {
+    List<EmployeeRow> source = role == Role.HR_ADMIN ? employees : DemoEmployees.create();
+
+    return source.stream().map(NewHireRow::fromEmployee).toList();
   }
 
   private void showEditEmployee(EmployeeRow employee) {
