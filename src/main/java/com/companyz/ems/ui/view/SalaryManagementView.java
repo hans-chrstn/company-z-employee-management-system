@@ -1,23 +1,23 @@
 package com.companyz.ems.ui.view;
 
 import com.companyz.ems.ui.component.ActionButton;
+import com.companyz.ems.ui.component.FormField;
 import com.companyz.ems.ui.component.PageHeader;
+import com.companyz.ems.ui.component.Ui;
 import com.companyz.ems.ui.model.EmployeeRow;
 import com.companyz.ems.ui.theme.Theme;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Function;
-import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.ObservableList;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -49,6 +49,7 @@ public final class SalaryManagementView extends VBox {
   }
 
   private record SalaryAdjustment(EmployeeRow employee, BigDecimal newSalary) {
+
     public BigDecimal increase() {
       return newSalary.subtract(employee.salary());
     }
@@ -59,226 +60,159 @@ public final class SalaryManagementView extends VBox {
   private final ComboBox<AdjustmentMode> mode = new ComboBox<>();
 
   private final TextField minimumSalary = new TextField();
-
   private final TextField maximumSalary = new TextField();
-
   private final TextField percentage = new TextField();
+
+  private final FormField minimumField = new FormField("Minimum salary ($)", minimumSalary);
+
+  private final FormField maximumField = new FormField("Maximum salary ($)", maximumSalary);
+
+  private final FormField percentageField = new FormField("Increase (%)", percentage);
 
   private final TableView<SalaryAdjustment> table = new TableView<>();
 
-  private final Label feedback = new Label();
-  private final Label affectedCount = new Label("0 employees");
-  private final Label totalIncrease = new Label("$0.00");
+  private final Label explanation = Ui.caption("");
+  private final Label affectedCount = Ui.caption("");
+  private final Label feedback = Ui.body("");
 
-  private final NumberFormat currency = NumberFormat.getCurrencyInstance(Locale.US);
+  private final Label totalIncrease = Ui.label("$0.00", 28, Theme.TEXT_PRIMARY, true);
 
   private final ActionButton confirmButton =
-      new ActionButton("Confirm increase", ActionButton.Variant.PRIMARY, this::applyIncrease);
+      new ActionButton("Apply salary increase", ActionButton.Variant.PRIMARY, this::applyIncrease);
 
   private List<SalaryAdjustment> preview = List.of();
   private List<EmployeeRow> previewSnapshot = List.of();
 
   public SalaryManagementView(ObservableList<EmployeeRow> employees) {
+
     this.employees = Objects.requireNonNull(employees);
 
-    setSpacing(24);
+    setSpacing(Theme.SPACE_6);
     setFillWidth(true);
 
-    configureFeedback();
+    configureInputs();
+    configureTable();
 
     getChildren()
         .addAll(
-            new PageHeader("Salary management", "Apply percentage-based salary increases."),
+            new PageHeader(
+                "Salary management", "Review and apply percentage-based salary increases."),
             createAdjustmentSection(),
+            Ui.divider(),
             createPreviewSection());
 
     configureListeners();
 
+    updateAdjustmentMode();
     invalidatePreview();
   }
 
-  private VBox createAdjustmentSection() {
-    var section = createSurface();
-
+  private void configureInputs() {
     mode.getItems().setAll(AdjustmentMode.values());
-
     mode.setValue(AdjustmentMode.RANGE);
-    mode.setPrefHeight(42);
+
     mode.setMaxWidth(Double.MAX_VALUE);
 
     minimumSalary.setPromptText("40000.00");
     maximumSalary.setPromptText("60000.00");
     percentage.setPromptText("5");
 
-    var minimumField = createField("Minimum salary ($)", minimumSalary);
+    for (var field : List.of(minimumField, maximumField, percentageField)) {
 
-    var maximumField = createField("Maximum salary ($)", maximumSalary);
+      field.setMinWidth(0);
+      field.setPrefWidth(0);
 
-    var percentageField = createField("Increase (%)", percentage);
-
-    var fields = new HBox(16, minimumField, maximumField, percentageField);
-
-    for (var field : fields.getChildren()) {
       HBox.setHgrow(field, Priority.ALWAYS);
     }
 
-    var spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
-
-    var previewButton =
-        new ActionButton("Preview adjustment", ActionButton.Variant.PRIMARY, this::previewIncrease);
-
-    var actions = new HBox(12, spacer, previewButton);
-
-    actions.setAlignment(Pos.CENTER_RIGHT);
-
-    var explanation =
-        new Label(
-            "Range adjustments include both salary boundaries. "
-                + "Below-amount adjustments exclude the maximum.");
-
-    explanation.setWrapText(true);
-
-    explanation.setStyle(
-        """
-        -fx-font-size: 12px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
-
-    section
-        .getChildren()
-        .addAll(
-            createSectionTitle("Salary adjustment"),
-            new VBox(8, new Label("Adjustment type"), mode),
-            fields,
-            explanation,
-            feedback,
-            actions);
-
-    return section;
+    feedback.setMinHeight(20);
+    feedback.setMaxWidth(Double.MAX_VALUE);
   }
 
-  private VBox createPreviewSection() {
-    var section = createSurface();
+  private VBox createAdjustmentSection() {
+    var modeField = new FormField("Adjustment type", mode);
 
-    var spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
+    modeField.setMaxWidth(320);
 
-    affectedCount.setStyle(
-        """
-        -fx-font-size: 13px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
+    var fields = new HBox(Theme.SPACE_4, minimumField, maximumField, percentageField);
 
-    var heading = new HBox(12, createSectionTitle("Affected employees"), spacer, affectedCount);
+    fields.setAlignment(Pos.TOP_LEFT);
 
-    heading.setAlignment(Pos.CENTER_LEFT);
-
-    configureTable();
-
-    var totalLabel = new Label("Total annual salary increase");
-
-    totalLabel.setStyle(
-        """
-        -fx-font-size: 12px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
-
-    totalIncrease.setStyle(
-        """
-        -fx-font-size: 24px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
-
-    var summary = new VBox(6, totalLabel, totalIncrease);
-
-    var actionSpacer = new Region();
-    HBox.setHgrow(actionSpacer, Priority.ALWAYS);
+    var previewButton =
+        new ActionButton(
+            "Preview adjustment", ActionButton.Variant.SECONDARY, this::previewIncrease);
 
     var reset = new ActionButton("Reset", ActionButton.Variant.SECONDARY, this::reset);
 
-    confirmButton.setDisable(true);
+    var spacer = new Region();
 
-    var actions = new HBox(12, summary, actionSpacer, reset, confirmButton);
+    HBox.setHgrow(spacer, Priority.ALWAYS);
+
+    var actions = new HBox(Theme.SPACE_3, spacer, reset, previewButton);
+
+    actions.setAlignment(Pos.CENTER_RIGHT);
+
+    return new VBox(Theme.SPACE_4, modeField, fields, explanation, actions);
+  }
+
+  private VBox createPreviewSection() {
+    var heading = Ui.sectionTitle("Adjustment preview");
+
+    HBox.setHgrow(heading, Priority.ALWAYS);
+
+    var header = new HBox(Theme.SPACE_4, heading, affectedCount);
+
+    header.setAlignment(Pos.CENTER_LEFT);
+
+    var summary =
+        new VBox(Theme.SPACE_1, Ui.caption("Total annual salary increase"), totalIncrease);
+
+    var spacer = new Region();
+
+    HBox.setHgrow(spacer, Priority.ALWAYS);
+
+    var actions = new HBox(Theme.SPACE_4, summary, spacer, confirmButton);
 
     actions.setAlignment(Pos.CENTER_LEFT);
 
-    var notice = new Label("Prototype only — salary changes are stored in memory.");
-
-    notice.setWrapText(true);
-
-    notice.setStyle(
-        """
-        -fx-font-size: 12px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
-
-    section.getChildren().addAll(heading, table, actions, notice);
-
-    return section;
+    return new VBox(Theme.SPACE_4, header, table, actions, feedback);
   }
 
   private void configureTable() {
-    table.getColumns().add(createColumn("ID", adjustment -> adjustment.employee().id(), 70));
+    table.getColumns().add(Ui.column("ID", row -> row.employee().id(), 65));
 
-    table
-        .getColumns()
-        .add(createColumn("Employee", adjustment -> adjustment.employee().name(), 160));
+    table.getColumns().add(Ui.column("Employee", row -> row.employee().name(), 160));
 
-    table
-        .getColumns()
-        .add(createMoneyColumn("Current salary", adjustment -> adjustment.employee().salary()));
+    table.getColumns().add(moneyColumn("Current salary", row -> row.employee().salary()));
 
-    table.getColumns().add(createMoneyColumn("Increase", SalaryAdjustment::increase));
+    table.getColumns().add(moneyColumn("Increase", SalaryAdjustment::increase));
 
-    table.getColumns().add(createMoneyColumn("New salary", SalaryAdjustment::newSalary));
+    table.getColumns().add(moneyColumn("New salary", SalaryAdjustment::newSalary));
 
-    table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-
-    table.setPlaceholder(new Label("Preview an adjustment to see affected employees."));
+    Ui.configureTable(table, "Generate a preview to review salary changes.");
 
     table.setPrefHeight(280);
     table.setMinHeight(200);
-    table.setFixedCellSize(38);
-
-    table.setStyle(
-        """
-        -fx-background-color: %s;
-        -fx-border-color: %s;
-        -fx-border-radius: 6px;
-        """
-            .formatted(Theme.SURFACE, Theme.BORDER));
   }
 
-  private <T> TableColumn<SalaryAdjustment, T> createColumn(
-      String title, Function<SalaryAdjustment, T> value, double width) {
-    var column = new TableColumn<SalaryAdjustment, T>(title);
-
-    column.setPrefWidth(width);
-
-    column.setCellValueFactory(data -> new ReadOnlyObjectWrapper<>(value.apply(data.getValue())));
-
-    return column;
-  }
-
-  private TableColumn<SalaryAdjustment, BigDecimal> createMoneyColumn(
+  private TableColumn<SalaryAdjustment, BigDecimal> moneyColumn(
       String title, Function<SalaryAdjustment, BigDecimal> value) {
-    var column = createColumn(title, value, 130);
 
-    column.setCellFactory(tableColumn ->
+    var column = Ui.column(title, value, 125);
+
+    column.setCellFactory(ignored ->
         new TableCell<SalaryAdjustment, BigDecimal>() {
+
+          {
+            setStyle("-fx-alignment: center-right;");
+          }
 
           @Override
           protected void updateItem(BigDecimal amount, boolean empty) {
+
             super.updateItem(amount, empty);
 
-            setText(empty || amount == null ? null : currency.format(amount));
+            setText(empty || amount == null ? null : Ui.money(amount));
           }
         });
 
@@ -287,67 +221,80 @@ public final class SalaryManagementView extends VBox {
 
   private void configureListeners() {
     mode.valueProperty()
-        .addListener((observable, oldValue, newValue) -> {
-          minimumSalary.setDisable(newValue == AdjustmentMode.BELOW_AMOUNT);
-
+        .addListener((observable, previous, current) -> {
+          updateAdjustmentMode();
           invalidatePreview();
         });
 
-    minimumSalary
-        .textProperty()
-        .addListener((observable, oldValue, newValue) -> invalidatePreview());
+    for (var input : List.of(minimumSalary, maximumSalary, percentage)) {
 
-    maximumSalary
-        .textProperty()
-        .addListener((observable, oldValue, newValue) -> invalidatePreview());
+      input.textProperty().addListener((observable, previous, current) -> invalidatePreview());
 
-    percentage.textProperty().addListener((observable, oldValue, newValue) -> invalidatePreview());
+      input.setOnAction(event -> previewIncrease());
+    }
+  }
+
+  private void updateAdjustmentMode() {
+    boolean range = mode.getValue() == AdjustmentMode.RANGE;
+
+    minimumField.setManaged(range);
+    minimumField.setVisible(range);
+
+    maximumField.setTitle(range ? "Maximum salary ($)" : "Salary threshold ($)");
+
+    explanation.setText(
+        range
+            ? "Includes employees at both salary boundaries."
+            : "Includes employees whose salaries are strictly below the threshold.");
   }
 
   private void previewIncrease() {
     invalidatePreview();
 
     try {
-      var maximum = parseAmount(maximumSalary, "Maximum salary");
+      boolean range = mode.getValue() == AdjustmentMode.RANGE;
 
-      var increasePercentage = parseAmount(percentage, "Increase percentage");
+      var maximum =
+          parseAmount(maximumSalary, maximumField, range ? "Maximum salary" : "Salary threshold");
 
       if (maximum.signum() <= 0) {
-        throw new IllegalArgumentException("Maximum salary must be positive.");
-      }
-
-      if (increasePercentage.signum() <= 0) {
-        throw new IllegalArgumentException("Increase percentage must be positive.");
+        throw invalid(maximumField, maximumSalary, "Enter a positive salary amount.");
       }
 
       BigDecimal minimum = BigDecimal.ZERO;
 
-      if (mode.getValue() == AdjustmentMode.RANGE) {
-        minimum = parseAmount(minimumSalary, "Minimum salary");
+      if (range) {
+        minimum = parseAmount(minimumSalary, minimumField, "Minimum salary");
 
         if (minimum.signum() < 0) {
-          throw new IllegalArgumentException("Minimum salary cannot be negative.");
+          throw invalid(minimumField, minimumSalary, "Minimum salary cannot be negative.");
         }
 
         if (minimum.compareTo(maximum) > 0) {
-          throw new IllegalArgumentException("Minimum salary cannot exceed maximum salary.");
+          throw invalid(
+              minimumField, minimumSalary, "Minimum salary cannot exceed maximum salary.");
         }
+      }
+
+      var increasePercentage = parseAmount(percentage, percentageField, "Increase percentage");
+
+      if (increasePercentage.signum() <= 0) {
+        throw invalid(percentageField, percentage, "Increase percentage must be positive.");
       }
 
       var multiplier = BigDecimal.ONE.add(increasePercentage.movePointLeft(2));
 
       var adjustments = new ArrayList<SalaryAdjustment>();
 
-      for (var employee : employees) {
+      var snapshot = List.copyOf(employees);
+
+      for (var employee : snapshot) {
         var currentSalary = employee.salary();
 
         boolean qualifies =
-            switch (mode.getValue()) {
-              case RANGE ->
-                  currentSalary.compareTo(minimum) >= 0 && currentSalary.compareTo(maximum) <= 0;
-
-              case BELOW_AMOUNT -> currentSalary.compareTo(maximum) < 0;
-            };
+            range
+                ? currentSalary.compareTo(minimum) >= 0 && currentSalary.compareTo(maximum) <= 0
+                : currentSalary.compareTo(maximum) < 0;
 
         if (!qualifies) {
           continue;
@@ -361,7 +308,7 @@ public final class SalaryManagementView extends VBox {
       }
 
       preview = List.copyOf(adjustments);
-      previewSnapshot = List.copyOf(employees);
+      previewSnapshot = snapshot;
 
       table.getItems().setAll(preview);
 
@@ -370,13 +317,15 @@ public final class SalaryManagementView extends VBox {
       confirmButton.setDisable(preview.isEmpty());
 
       if (preview.isEmpty()) {
-        showFeedback("No salary changes match this adjustment.", false);
+        showFeedback("No employees qualify for this increase.", Theme.TEXT_SECONDARY);
+
       } else {
-        showFeedback("Preview ready. Review the changes before confirming.", false);
+        showFeedback(
+            "Review the affected employees before applying the increase.", Theme.TEXT_SECONDARY);
       }
 
     } catch (IllegalArgumentException exception) {
-      showFeedback(exception.getMessage(), true);
+      showFeedback(exception.getMessage(), Theme.ERROR);
     }
   }
 
@@ -386,83 +335,118 @@ public final class SalaryManagementView extends VBox {
     }
 
     if (!employees.equals(previewSnapshot)) {
-      invalidatePreview();
-
-      showFeedback("Employee records changed. Generate a new preview.", true);
-
+      showStalePreview();
       return;
     }
 
-    var dialog = new Alert(Alert.AlertType.CONFIRMATION);
+    var pendingAdjustments = preview;
+    var pendingSnapshot = previewSnapshot;
+
+    var confirm = new ButtonType("Apply increase", ButtonBar.ButtonData.OK_DONE);
+
+    var dialog = new Alert(Alert.AlertType.CONFIRMATION, "", confirm, ButtonType.CANCEL);
 
     dialog.initOwner(getScene().getWindow());
 
     dialog.setTitle("Confirm salary increase");
+    dialog.setHeaderText(null);
+    dialog.setGraphic(null);
 
-    dialog.setHeaderText("Update " + preview.size() + " employee salary record(s)?");
+    var pane = dialog.getDialogPane();
 
-    dialog.setContentText(
-        """
-        Total annual salary increase: %s
+    Ui.configureDialog(pane);
 
-        Confirming will apply these changes to the demonstration records.
-        """
-            .formatted(currency.format(calculateTotalIncrease())));
+    var content =
+        new VBox(
+            Theme.SPACE_3,
+            Ui.sectionTitle("Apply salary increase?"),
+            Ui.body(
+                "%d employee salary record(s) will be updated."
+                    .formatted(pendingAdjustments.size())),
+            Ui.caption("Total annual salary increase"),
+            Ui.label(Ui.money(calculateTotalIncrease()), 28, Theme.TEXT_PRIMARY, true),
+            Ui.body("Historical payroll statements will remain unchanged."));
+
+    pane.setContent(content);
+    pane.setPrefWidth(460);
+
+    var applyButton = (Button) pane.lookupButton(confirm);
+
+    var cancelButton = (Button) pane.lookupButton(ButtonType.CANCEL);
+
+    applyButton.getStyleClass().add("action-primary");
+
+    applyButton.setDefaultButton(false);
+    cancelButton.setDefaultButton(true);
+
+    dialog.setOnShown(event -> cancelButton.requestFocus());
 
     var result = dialog.showAndWait();
 
-    if (result.isEmpty() || result.get() != ButtonType.OK) {
+    if (result.isEmpty() || result.get() != confirm) {
       return;
     }
 
-    if (!employees.equals(previewSnapshot)) {
-      invalidatePreview();
+    if (preview != pendingAdjustments || !employees.equals(pendingSnapshot)) {
 
-      showFeedback("Employee records changed. Generate a new preview.", true);
-
+      showStalePreview();
       return;
     }
 
     var replacements = new HashMap<Integer, EmployeeRow>();
 
-    for (var adjustment : preview) {
+    for (var adjustment : pendingAdjustments) {
       var employee = adjustment.employee();
 
       replacements.put(employee.id(), employee.withSalary(adjustment.newSalary()));
     }
+
+    int updatedCount = pendingAdjustments.size();
+    var increase = calculateTotalIncrease();
 
     var updatedEmployees =
         employees.stream()
             .map(employee -> replacements.getOrDefault(employee.id(), employee))
             .toList();
 
-    int updatedCount = preview.size();
-
-    var increase = calculateTotalIncrease();
-
     employees.setAll(updatedEmployees);
 
-    invalidatePreview();
+    reset();
 
     showFeedback(
         "%d salary record(s) updated. Total annual increase: %s."
-            .formatted(updatedCount, currency.format(increase)),
-        false);
+            .formatted(updatedCount, Ui.money(increase)),
+        Theme.SUCCESS);
   }
 
-  private BigDecimal parseAmount(TextField field, String name) {
-    var text = field.getText().strip();
+  private void showStalePreview() {
+    invalidatePreview();
 
-    if (text.isEmpty()) {
-      throw new IllegalArgumentException(name + " is required.");
+    showFeedback("Employee records changed. Generate a new preview.", Theme.ERROR);
+  }
+
+  private BigDecimal parseAmount(TextField input, FormField field, String title) {
+
+    var value = input.getText().strip();
+
+    if (value.isEmpty()) {
+      throw invalid(field, input, title + " is required.");
     }
 
-    if (!text.matches("-?\\d{1,12}(\\.\\d{1,2})?")) {
-      throw new IllegalArgumentException(
-          name + " must be a number with at most two decimal places.");
+    if (!value.matches("-?\\d{1,12}(\\.\\d{1,2})?")) {
+      throw invalid(field, input, "Enter a number with up to two decimal places.");
     }
 
-    return new BigDecimal(text);
+    return new BigDecimal(value);
+  }
+
+  private IllegalArgumentException invalid(FormField field, TextField input, String message) {
+
+    field.setError(message);
+
+    input.requestFocus();
+
+    return new IllegalArgumentException(message);
   }
 
   private BigDecimal calculateTotalIncrease() {
@@ -472,9 +456,9 @@ public final class SalaryManagementView extends VBox {
   }
 
   private void updateSummary() {
-    affectedCount.setText(preview.size() + " employee(s)");
+    affectedCount.setText(preview.size() + " employee(s) affected");
 
-    totalIncrease.setText(currency.format(calculateTotalIncrease()));
+    totalIncrease.setText(Ui.money(calculateTotalIncrease()));
   }
 
   private void invalidatePreview() {
@@ -483,12 +467,17 @@ public final class SalaryManagementView extends VBox {
 
     table.getItems().clear();
 
+    table.setPlaceholder(Ui.body("Generate a preview to review salary changes."));
+
     confirmButton.setDisable(true);
+
+    minimumField.clearError();
+    maximumField.clearError();
+    percentageField.clearError();
 
     updateSummary();
 
-    feedback.setVisible(false);
-    feedback.setManaged(false);
+    feedback.setText("");
   }
 
   private void reset() {
@@ -501,77 +490,15 @@ public final class SalaryManagementView extends VBox {
     invalidatePreview();
   }
 
-  private void configureFeedback() {
-    feedback.setWrapText(true);
-    feedback.setVisible(false);
-    feedback.setManaged(false);
-  }
+  private void showFeedback(String message, String color) {
 
-  private void showFeedback(String message, boolean error) {
     feedback.setText(message);
 
     feedback.setStyle(
         """
-        -fx-font-size: 13px;
+        -fx-font-size: %dpx;
         -fx-text-fill: %s;
         """
-            .formatted(error ? Theme.ERROR : Theme.TEXT_PRIMARY));
-
-    feedback.setManaged(true);
-    feedback.setVisible(true);
-  }
-
-  private VBox createField(String name, TextField control) {
-    var label = new Label(name);
-
-    label.setLabelFor(control);
-
-    label.setStyle(
-        """
-        -fx-font-size: 13px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
-
-    control.setMinHeight(42);
-    control.setMaxWidth(Double.MAX_VALUE);
-
-    var field = new VBox(8, label, control);
-
-    field.setMaxWidth(Double.MAX_VALUE);
-
-    return field;
-  }
-
-  private Label createSectionTitle(String title) {
-    var label = new Label(title);
-
-    label.setStyle(
-        """
-        -fx-font-size: 18px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
-
-    return label;
-  }
-
-  private VBox createSurface() {
-    var surface = new VBox(16);
-
-    surface.setPadding(new Insets(20));
-
-    surface.setStyle(
-        """
-        -fx-background-color: %s;
-        -fx-background-radius: 8px;
-        -fx-border-color: %s;
-        -fx-border-radius: 8px;
-        """
-            .formatted(Theme.SURFACE, Theme.BORDER));
-
-    return surface;
+            .formatted(Theme.FONT_LABEL, color));
   }
 }

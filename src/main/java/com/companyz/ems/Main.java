@@ -25,7 +25,15 @@ public final class Main extends Application {
 
     stage.setMinWidth(960);
     stage.setMinHeight(600);
+
     stage.setScene(scene);
+
+    stage.setOnCloseRequest(event -> {
+      if (scene.getRoot() instanceof AppShell shell && !shell.confirmLeave()) {
+
+        event.consume();
+      }
+    });
 
     showLogin();
 

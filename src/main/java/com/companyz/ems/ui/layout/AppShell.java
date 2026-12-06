@@ -2,6 +2,7 @@ package com.companyz.ems.ui.layout;
 
 import com.companyz.ems.security.Role;
 import com.companyz.ems.security.UserSession;
+import com.companyz.ems.ui.component.Ui;
 import com.companyz.ems.ui.mock.DemoEmployees;
 import com.companyz.ems.ui.mock.DemoPayroll;
 import com.companyz.ems.ui.model.EmployeeRow;
@@ -25,9 +26,14 @@ import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 
 public final class AppShell extends BorderPane {
 
@@ -44,11 +50,9 @@ public final class AppShell extends BorderPane {
   private final List<NewHireRow> publicNewHires;
 
   private final UserSession session;
-
   private final Role role;
 
   private final Header header;
-
   private final Sidebar sidebar;
 
   private int nextEmployeeId;
@@ -56,17 +60,14 @@ public final class AppShell extends BorderPane {
   public AppShell(UserSession session, Runnable onSignOut) {
 
     this.session = Objects.requireNonNull(session);
-
     this.role = session.role();
 
     Objects.requireNonNull(onSignOut);
 
     var demoEmployees = DemoEmployees.create();
-
     var demoPayroll = DemoPayroll.create();
 
     if (session.isAdmin()) {
-
       employees = FXCollections.observableArrayList(demoEmployees);
 
       payroll = List.copyOf(demoPayroll);
@@ -74,7 +75,6 @@ public final class AppShell extends BorderPane {
       ownEmployee = Optional.empty();
 
     } else {
-
       employees = FXCollections.observableArrayList();
 
       ownEmployee =
@@ -94,52 +94,44 @@ public final class AppShell extends BorderPane {
 
     header = new Header();
 
-    sidebar = new Sidebar(session, this::showPage, onSignOut);
+    sidebar =
+        new Sidebar(
+            session,
+            this::showPage,
+            () -> {
+              if (confirmLeave()) {
+                onSignOut.run();
+              }
+            });
 
     configureLayout();
-
     configureContent();
 
     var workspace = new BorderPane();
 
     workspace.setMinWidth(0);
-
     workspace.setTop(header);
-
     workspace.setCenter(scrollPane);
 
     setLeft(sidebar);
-
     setCenter(workspace);
 
     showPage(Route.DASHBOARD);
   }
 
   private void configureLayout() {
-
-    setStyle(
-        """
-        -fx-background-color: %s;
-        """
-            .formatted(Theme.BACKGROUND));
+    setStyle("-fx-background-color: " + Theme.BACKGROUND + ";");
   }
 
   private void configureContent() {
-
     content.setAlignment(Pos.TOP_LEFT);
 
     content.setPadding(new Insets(Theme.SPACE_6, Theme.SPACE_8, Theme.SPACE_8, Theme.SPACE_8));
 
-    content.setStyle(
-        """
-        -fx-background-color: %s;
-        """
-            .formatted(Theme.BACKGROUND));
+    content.setStyle("-fx-background-color: " + Theme.BACKGROUND + ";");
 
     scrollPane.setFitToWidth(true);
-
     scrollPane.setFitToHeight(false);
-
     scrollPane.setPannable(false);
 
     scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
@@ -156,13 +148,66 @@ public final class AppShell extends BorderPane {
             .formatted(Theme.BACKGROUND));
   }
 
-  private void showPage(Route route) {
+  public boolean confirmLeave() {
+    if (content.getChildren().isEmpty()) {
+      return true;
+    }
 
+    var currentView = content.getChildren().getFirst();
+
+    if (!(currentView instanceof EmployeeFormView form) || !form.hasUnsavedChanges()) {
+
+      return true;
+    }
+
+    var discard = new ButtonType("Discard changes", ButtonBar.ButtonData.OK_DONE);
+
+    var keepEditing = new ButtonType("Keep editing", ButtonBar.ButtonData.CANCEL_CLOSE);
+
+    var dialog = new Alert(Alert.AlertType.CONFIRMATION, "", discard, keepEditing);
+
+    dialog.initOwner(getScene().getWindow());
+
+    dialog.setTitle("Unsaved changes");
+    dialog.setHeaderText(null);
+    dialog.setGraphic(null);
+
+    var pane = dialog.getDialogPane();
+
+    Ui.configureDialog(pane);
+
+    pane.setContent(
+        new VBox(
+            Theme.SPACE_3,
+            Ui.sectionTitle("Discard unsaved changes?"),
+            Ui.body(
+                "Your changes have not been saved. " + "Leaving this form will discard them.")));
+
+    pane.setPrefWidth(440);
+
+    var discardButton = (Button) pane.lookupButton(discard);
+
+    var keepEditingButton = (Button) pane.lookupButton(keepEditing);
+
+    discardButton.getStyleClass().add("action-danger");
+
+    discardButton.setDefaultButton(false);
+    keepEditingButton.setDefaultButton(true);
+
+    dialog.setOnShown(event -> keepEditingButton.requestFocus());
+
+    return dialog.showAndWait().filter(result -> result == discard).isPresent();
+  }
+
+  private void showPage(Route route) {
     Objects.requireNonNull(route);
 
     if (!route.isAccessibleBy(role)) {
-
       throw new IllegalArgumentException("Route is not accessible: " + route);
+    }
+
+    if (!confirmLeave()) {
+      return;
     }
 
     displayView(route, createView(route));
@@ -171,18 +216,15 @@ public final class AppShell extends BorderPane {
   private void displayView(Route route, Node view) {
 
     header.setPageTitle(route);
-
     sidebar.setActivePage(route);
 
     content.getChildren().setAll(view);
 
     scrollPane.setVvalue(0);
-
     scrollPane.setHvalue(0);
   }
 
   private Node createView(Route route) {
-
     return switch (route) {
       case DASHBOARD ->
           new DashboardView(
@@ -207,9 +249,7 @@ public final class AppShell extends BorderPane {
   }
 
   private List<NewHireRow> createNewHireRows() {
-
     if (!session.isAdmin()) {
-
       return publicNewHires;
     }
 
@@ -217,8 +257,11 @@ public final class AppShell extends BorderPane {
   }
 
   private void showEditEmployee(EmployeeRow employee) {
-
     requireAdmin();
+
+    if (!confirmLeave()) {
+      return;
+    }
 
     var view =
         new EmployeeFormView(
@@ -228,13 +271,10 @@ public final class AppShell extends BorderPane {
   }
 
   private void addEmployee(EmployeeRow employee) {
-
     requireAdmin();
-
     validateUniqueEmployee(employee);
 
     if (employee.id() != nextEmployeeId) {
-
       throw new IllegalArgumentException("Invalid employee ID.");
     }
 
@@ -242,22 +282,19 @@ public final class AppShell extends BorderPane {
 
     nextEmployeeId++;
 
-    showPage(Route.EMPLOYEES);
+    returnToEmployeesAfterSave();
   }
 
   private void updateEmployee(EmployeeRow employee) {
-
     requireAdmin();
-
     validateUniqueEmployee(employee);
 
     for (int index = 0; index < employees.size(); index++) {
 
       if (employees.get(index).id() == employee.id()) {
-
         employees.set(index, employee);
 
-        showPage(Route.EMPLOYEES);
+        returnToEmployeesAfterSave();
 
         return;
       }
@@ -266,8 +303,11 @@ public final class AppShell extends BorderPane {
     throw new IllegalArgumentException("Employee record was not found.");
   }
 
-  private void validateUniqueEmployee(EmployeeRow employee) {
+  private void returnToEmployeesAfterSave() {
+    displayView(Route.EMPLOYEES, createView(Route.EMPLOYEES));
+  }
 
+  private void validateUniqueEmployee(EmployeeRow employee) {
     for (var existing : employees) {
 
       if (existing.id() == employee.id()) {
@@ -275,27 +315,22 @@ public final class AppShell extends BorderPane {
       }
 
       if (existing.ssn().equals(employee.ssn())) {
-
         throw new IllegalArgumentException("An employee with this SSN already exists.");
       }
 
       if (existing.email().equalsIgnoreCase(employee.email())) {
-
         throw new IllegalArgumentException("An employee with this email already exists.");
       }
     }
   }
 
   private void requireAdmin() {
-
     if (!session.isAdmin()) {
-
       throw new IllegalArgumentException("HR administrator privileges are required.");
     }
   }
 
   private int requireEmployeeId() {
-
     if (role != Role.EMPLOYEE || session.employeeId() == null) {
 
       throw new IllegalArgumentException("An employee session is required.");
