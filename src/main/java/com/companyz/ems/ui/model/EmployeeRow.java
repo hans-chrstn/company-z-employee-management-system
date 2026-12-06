@@ -28,4 +28,25 @@ public record EmployeeRow(
   public String maskedSsn() {
     return "***-**-" + ssn.substring(ssn.length() - 4);
   }
+
+  public EmployeeRow withSalary(BigDecimal newSalary) {
+    return new EmployeeRow(
+        id,
+        firstName,
+        lastName,
+        dateOfBirth,
+        ssn,
+        email,
+        hireDate,
+        division,
+        jobTitle,
+        newSalary,
+        phone,
+        street,
+        city,
+        state,
+        zip,
+        emergencyContactName,
+        emergencyContactPhone);
+  }
 }

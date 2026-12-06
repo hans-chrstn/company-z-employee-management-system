@@ -9,6 +9,7 @@ import com.companyz.ems.ui.theme.Theme;
 import com.companyz.ems.ui.view.DashboardView;
 import com.companyz.ems.ui.view.EmployeeFormView;
 import com.companyz.ems.ui.view.EmployeeListView;
+import com.companyz.ems.ui.view.SalaryManagementView;
 import java.util.Objects;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -118,7 +119,9 @@ public final class AppShell extends BorderPane {
           new EmployeeFormView(
               nextEmployeeId, null, this::addEmployee, () -> showPage(Route.EMPLOYEES));
 
-      case SALARY_MANAGEMENT, REPORTS, PERSONAL_INFORMATION, PAY_HISTORY, NEW_HIRES ->
+      case SALARY_MANAGEMENT -> new SalaryManagementView(employees);
+
+      case REPORTS, PERSONAL_INFORMATION, PAY_HISTORY, NEW_HIRES ->
           new PageHeader(route.getTitle(), "This page is under development.");
     };
   }
