@@ -21,12 +21,35 @@ public record EmployeeRow(
     String zip,
     String emergencyContactName,
     String emergencyContactPhone) {
+
+  public EmployeeRow {
+    firstName = text(firstName);
+    lastName = text(lastName);
+    ssn = text(ssn);
+    email = text(email);
+    division = text(division);
+    jobTitle = text(jobTitle);
+    phone = text(phone);
+    street = text(street);
+    city = text(city);
+    state = text(state);
+    zip = text(zip);
+    emergencyContactName = text(emergencyContactName);
+    emergencyContactPhone = text(emergencyContactPhone);
+  }
+
   public String name() {
-    return firstName + " " + lastName;
+    return (firstName + " " + lastName).strip();
   }
 
   public String maskedSsn() {
-    return "***-**-" + ssn.substring(ssn.length() - 4);
+    var digits = ssn.replaceAll("\\D", "");
+
+    if (digits.length() != 9) {
+      return "Not available";
+    }
+
+    return "***-**-" + digits.substring(5);
   }
 
   public EmployeeRow withSalary(BigDecimal newSalary) {
@@ -48,5 +71,9 @@ public record EmployeeRow(
         zip,
         emergencyContactName,
         emergencyContactPhone);
+  }
+
+  private static String text(String value) {
+    return value == null ? "" : value;
   }
 }
