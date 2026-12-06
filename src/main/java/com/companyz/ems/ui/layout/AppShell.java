@@ -86,13 +86,16 @@ public final class AppShell extends BorderPane {
 
     nextEmployeeId = employees.stream().mapToInt(EmployeeRow::id).max().orElse(1000) + 1;
 
-    header = new Header(role);
+    header = new Header();
 
-    sidebar = new Sidebar(role, this::showPage, onSignOut);
+    sidebar = new Sidebar(session, this::showPage, onSignOut);
 
+    configureLayout();
     configureContent();
 
     var workspace = new BorderPane();
+
+    workspace.setMinWidth(0);
 
     workspace.setTop(header);
     workspace.setCenter(scrollPane);
@@ -103,9 +106,18 @@ public final class AppShell extends BorderPane {
     showPage(Route.DASHBOARD);
   }
 
+  private void configureLayout() {
+    setStyle(
+        """
+        -fx-background-color: %s;
+        """
+            .formatted(Theme.BACKGROUND));
+  }
+
   private void configureContent() {
-    content.setPadding(new Insets(24));
     content.setAlignment(Pos.TOP_LEFT);
+
+    content.setPadding(new Insets(Theme.SPACE_6, Theme.SPACE_8, Theme.SPACE_8, Theme.SPACE_8));
 
     content.setStyle(
         """
@@ -116,6 +128,8 @@ public final class AppShell extends BorderPane {
     scrollPane.setFitToWidth(true);
     scrollPane.setFitToHeight(false);
 
+    scrollPane.setPannable(false);
+
     scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
 
     scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
@@ -124,6 +138,7 @@ public final class AppShell extends BorderPane {
         """
         -fx-background-color: transparent;
         -fx-background: %s;
+        -fx-background-insets: 0;
         -fx-padding: 0;
         """
             .formatted(Theme.BACKGROUND));
@@ -141,6 +156,7 @@ public final class AppShell extends BorderPane {
 
   private void displayView(Route route, Node view) {
     header.setPageTitle(route);
+
     sidebar.setActivePage(route);
 
     content.getChildren().setAll(view);
