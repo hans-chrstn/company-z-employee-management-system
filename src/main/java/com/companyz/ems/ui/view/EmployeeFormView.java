@@ -1,19 +1,26 @@
 package com.companyz.ems.ui.view;
 
 import com.companyz.ems.ui.component.ActionButton;
+import com.companyz.ems.ui.component.FormField;
 import com.companyz.ems.ui.component.PageHeader;
+import com.companyz.ems.ui.component.Ui;
 import com.companyz.ems.ui.model.EmployeeRow;
 import com.companyz.ems.ui.theme.Theme;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
-import javafx.geometry.Insets;
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Control;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
@@ -35,48 +42,60 @@ public final class EmployeeFormView extends VBox {
   private final DatePicker dateOfBirth = new DatePicker();
   private final TextField ssn = new TextField();
 
-  private final TextField email = new TextField();
   private final DatePicker hireDate = new DatePicker();
   private final TextField division = new TextField();
   private final TextField jobTitle = new TextField();
   private final TextField salary = new TextField();
-  private final TextField phone = new TextField();
 
+  private final TextField email = new TextField();
+  private final TextField phone = new TextField();
   private final TextField street = new TextField();
   private final TextField city = new TextField();
   private final TextField state = new TextField();
   private final TextField zip = new TextField();
 
   private final TextField emergencyContactName = new TextField();
-
   private final TextField emergencyContactPhone = new TextField();
 
-  private final Label feedback = new Label();
+  private final Map<Control, FormField> fields = new LinkedHashMap<>();
+
+  private final Label feedback = Ui.label("", Theme.FONT_LABEL, Theme.ERROR, false);
+
+  private final Label changeStatus = Ui.caption("");
+
+  private final List<Object> initialValues;
+
+  private Control firstInvalid;
 
   public EmployeeFormView(
       int employeeId,
       EmployeeRow existingEmployee,
       Consumer<EmployeeRow> onSave,
       Runnable onCancel) {
+
     this.employeeId = employeeId;
     this.editing = existingEmployee != null;
 
     this.onSave = Objects.requireNonNull(onSave);
     this.onCancel = Objects.requireNonNull(onCancel);
 
-    setSpacing(24);
+    setSpacing(Theme.SPACE_6);
     setFillWidth(true);
 
     configureFields();
-    configureFeedback();
 
     getChildren()
         .addAll(
-            createHeading(),
+            createHeading(existingEmployee),
+            Ui.divider(),
             createPersonalSection(),
+            Ui.divider(),
             createEmploymentSection(),
-            createAddressSection(),
+            Ui.divider(),
+            createContactSection(),
+            Ui.divider(),
             createEmergencySection(),
+            Ui.divider(),
             feedback,
             createActions());
 
@@ -85,14 +104,30 @@ public final class EmployeeFormView extends VBox {
     } else {
       hireDate.setValue(LocalDate.now());
     }
+
+    initialValues = snapshot();
+
+    configureListeners();
+    updateChangeStatus();
+    clearFeedback();
   }
 
-  private PageHeader createHeading() {
-    return new PageHeader(
-        editing ? "Edit employee" : "Add employee",
-        editing
-            ? "Update employee #" + employeeId + "."
-            : "Create a new employee record." + " The employee ID is generated automatically.");
+  private HBox createHeading(EmployeeRow employee) {
+    var heading =
+        new PageHeader(
+            editing ? "Edit employee" : "Add employee",
+            editing
+                ? employee.name() + " — Employee #" + employeeId
+                : "Employee #" + employeeId + " · ID assigned automatically");
+
+    heading.setMinWidth(0);
+    HBox.setHgrow(heading, Priority.ALWAYS);
+
+    var header = new HBox(Theme.SPACE_4, heading, changeStatus);
+
+    header.setAlignment(Pos.CENTER_LEFT);
+
+    return header;
   }
 
   private void configureFields() {
@@ -100,25 +135,25 @@ public final class EmployeeFormView extends VBox {
     lastName.setPromptText("Last name");
     ssn.setPromptText("XXX-XX-XXXX");
 
-    email.setPromptText("employee@example.com");
-    division.setPromptText("Department or division");
+    dateOfBirth.setEditable(false);
+    dateOfBirth.setPromptText("Select date of birth");
+
+    hireDate.setEditable(false);
+    hireDate.setPromptText("Select hire date");
+
+    division.setPromptText("Division");
     jobTitle.setPromptText("Job title");
     salary.setPromptText("50000.00");
-    phone.setPromptText("404-555-0100");
 
+    email.setPromptText("name@example.com");
+    phone.setPromptText("Phone number");
     street.setPromptText("Street address");
     city.setPromptText("City");
     state.setPromptText("GA");
-    zip.setPromptText("30303");
+    zip.setPromptText("ZIP code");
 
     emergencyContactName.setPromptText("Full name");
     emergencyContactPhone.setPromptText("Phone number");
-
-    dateOfBirth.setEditable(false);
-    hireDate.setEditable(false);
-
-    dateOfBirth.setMaxWidth(Double.MAX_VALUE);
-    hireDate.setMaxWidth(Double.MAX_VALUE);
   }
 
   private VBox createPersonalSection() {
@@ -135,33 +170,37 @@ public final class EmployeeFormView extends VBox {
   private VBox createEmploymentSection() {
     var grid = createGrid();
 
-    addField(grid, "Email address", email, 0, 0);
-    addField(grid, "Hire date", hireDate, 1, 0);
-    addField(grid, "Division", division, 0, 1);
-    addField(grid, "Job title", jobTitle, 1, 1);
-    addField(grid, "Annual salary ($)", salary, 0, 2);
-    addField(grid, "Mobile / phone", phone, 1, 2);
+    addField(grid, "Division", division, 0, 0);
+    addField(grid, "Job title", jobTitle, 1, 0);
+    addField(grid, "Hire date", hireDate, 0, 1);
+    addField(grid, "Annual salary ($)", salary, 1, 1);
 
     return createSection("Employment information", grid);
   }
 
-  private VBox createAddressSection() {
+  private VBox createContactSection() {
     var grid = createGrid();
 
-    addField(grid, "Street address", street, 0, 0);
-    addField(grid, "City", city, 1, 0);
-    addField(grid, "State", state, 0, 1);
-    addField(grid, "ZIP code", zip, 1, 1);
+    addField(grid, "Email address", email, 0, 0);
+    addField(grid, "Phone number", phone, 1, 0);
 
-    return createSection("Address", grid);
+    var addressField = registerField("Street address", street);
+
+    grid.add(addressField, 0, 1, 2, 1);
+
+    addField(grid, "City", city, 0, 2);
+    addField(grid, "State", state, 1, 2);
+    addField(grid, "ZIP code", zip, 0, 3);
+
+    return createSection("Contact and address", grid);
   }
 
   private VBox createEmergencySection() {
     var grid = createGrid();
 
-    addField(grid, "Emergency contact name", emergencyContactName, 0, 0);
+    addField(grid, "Contact name", emergencyContactName, 0, 0);
 
-    addField(grid, "Emergency contact phone", emergencyContactPhone, 1, 0);
+    addField(grid, "Contact phone", emergencyContactPhone, 1, 0);
 
     return createSection("Emergency contact", grid);
   }
@@ -169,8 +208,8 @@ public final class EmployeeFormView extends VBox {
   private GridPane createGrid() {
     var grid = new GridPane();
 
-    grid.setHgap(20);
-    grid.setVgap(16);
+    grid.setHgap(Theme.SPACE_5);
+    grid.setVgap(Theme.SPACE_4);
 
     for (int index = 0; index < 2; index++) {
       var column = new ColumnConstraints();
@@ -184,56 +223,23 @@ public final class EmployeeFormView extends VBox {
     return grid;
   }
 
-  private void addField(GridPane grid, String name, Node control, int column, int row) {
-    var label = new Label(name);
+  private FormField registerField(String title, Control control) {
 
-    label.setLabelFor(control);
+    var field = new FormField(title, control);
 
-    label.setStyle(
-        """
-        -fx-font-size: 13px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
+    fields.put(control, field);
 
-    if (control instanceof Region region) {
-      region.setMaxWidth(Double.MAX_VALUE);
-      region.setMinHeight(40);
-    }
+    return field;
+  }
 
-    var field = new VBox(8, label, control);
+  private void addField(GridPane grid, String title, Control control, int column, int row) {
 
-    field.setFillWidth(true);
-
-    grid.add(field, column, row);
+    grid.add(registerField(title, control), column, row);
   }
 
   private VBox createSection(String title, Node content) {
-    var heading = new Label(title);
 
-    heading.setStyle(
-        """
-        -fx-font-size: 18px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
-
-    var section = new VBox(20, heading, content);
-
-    section.setPadding(new Insets(20));
-
-    section.setStyle(
-        """
-        -fx-background-color: %s;
-        -fx-background-radius: 8px;
-        -fx-border-color: %s;
-        -fx-border-radius: 8px;
-        """
-            .formatted(Theme.SURFACE, Theme.BORDER));
-
-    return section;
+    return new VBox(Theme.SPACE_4, Ui.sectionTitle(title), content);
   }
 
   private HBox createActions() {
@@ -247,24 +253,53 @@ public final class EmployeeFormView extends VBox {
         new ActionButton(
             editing ? "Save changes" : "Save employee", ActionButton.Variant.PRIMARY, this::submit);
 
-    var actions = new HBox(12, spacer, cancel, save);
+    var actions =
+        new HBox(Theme.SPACE_3, Ui.caption("All fields are required."), spacer, cancel, save);
 
-    actions.setAlignment(Pos.CENTER_RIGHT);
+    actions.setAlignment(Pos.CENTER_LEFT);
 
     return actions;
   }
 
-  private void configureFeedback() {
-    feedback.setWrapText(true);
-    feedback.setVisible(false);
-    feedback.setManaged(false);
+  private void configureListeners() {
+    fields.forEach((control, field) -> {
+      if (control instanceof TextField input) {
+        input.textProperty().addListener((observable, previous, current) -> onFieldChanged(field));
 
-    feedback.setStyle(
-        """
-        -fx-font-size: 13px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.ERROR));
+      } else if (control instanceof DatePicker input) {
+        input.valueProperty().addListener((observable, previous, current) -> onFieldChanged(field));
+      }
+    });
+  }
+
+  private void onFieldChanged(FormField field) {
+    field.clearError();
+    clearFeedback();
+    updateChangeStatus();
+  }
+
+  private List<Object> snapshot() {
+    return fields.keySet().stream()
+        .map(control -> {
+          if (control instanceof TextField input) {
+            return (Object) input.getText();
+          }
+
+          if (control instanceof DatePicker input) {
+            return (Object) input.getValue();
+          }
+
+          throw new IllegalStateException("Unsupported form control.");
+        })
+        .toList();
+  }
+
+  public boolean hasUnsavedChanges() {
+    return !initialValues.equals(snapshot());
+  }
+
+  private void updateChangeStatus() {
+    changeStatus.setText(hasUnsavedChanges() ? "Unsaved changes" : "");
   }
 
   private void populate(EmployeeRow employee) {
@@ -273,13 +308,13 @@ public final class EmployeeFormView extends VBox {
     dateOfBirth.setValue(employee.dateOfBirth());
     ssn.setText(employee.ssn());
 
-    email.setText(employee.email());
     hireDate.setValue(employee.hireDate());
     division.setText(employee.division());
     jobTitle.setText(employee.jobTitle());
     salary.setText(employee.salary().toPlainString());
-    phone.setText(employee.phone());
 
+    email.setText(employee.email());
+    phone.setText(employee.phone());
     street.setText(employee.street());
     city.setText(employee.city());
     state.setText(employee.state());
@@ -291,32 +326,37 @@ public final class EmployeeFormView extends VBox {
   }
 
   private void submit() {
-    feedback.setVisible(false);
-    feedback.setManaged(false);
+    clearValidation();
+
+    if (!validate()) {
+      showError("Correct the highlighted fields before saving.");
+
+      focusInvalidField();
+
+      return;
+    }
+
+    var employee =
+        new EmployeeRow(
+            employeeId,
+            text(firstName),
+            text(lastName),
+            dateOfBirth.getValue(),
+            normalizeSsn(text(ssn)),
+            text(email),
+            hireDate.getValue(),
+            text(division),
+            text(jobTitle),
+            new BigDecimal(text(salary)).setScale(2),
+            text(phone),
+            text(street),
+            text(city),
+            text(state).toUpperCase(Locale.ROOT),
+            text(zip),
+            text(emergencyContactName),
+            text(emergencyContactPhone));
 
     try {
-      validate();
-
-      var employee =
-          new EmployeeRow(
-              employeeId,
-              firstName.getText().strip(),
-              lastName.getText().strip(),
-              dateOfBirth.getValue(),
-              normalizeSsn(ssn.getText()),
-              email.getText().strip(),
-              hireDate.getValue(),
-              division.getText().strip(),
-              jobTitle.getText().strip(),
-              parseSalary(),
-              phone.getText().strip(),
-              street.getText().strip(),
-              city.getText().strip(),
-              state.getText().strip().toUpperCase(Locale.ROOT),
-              zip.getText().strip(),
-              emergencyContactName.getText().strip(),
-              emergencyContactPhone.getText().strip());
-
       onSave.accept(employee);
 
     } catch (IllegalArgumentException exception) {
@@ -324,105 +364,210 @@ public final class EmployeeFormView extends VBox {
     }
   }
 
-  private void validate() {
+  private boolean validate() {
     require(firstName, "First name");
     require(lastName, "Last name");
-    require(ssn, "SSN");
-    require(email, "Email");
+
+    validateDates();
+    validateSsn();
+
     require(division, "Division");
     require(jobTitle, "Job title");
-    require(salary, "Salary");
-    require(phone, "Phone number");
+
+    validateSalary();
+    validateEmail();
+    validatePhone(phone, "Phone number");
+
     require(street, "Street address");
     require(city, "City");
-    require(state, "State");
-    require(zip, "ZIP code");
+
+    if (require(state, "State") && !text(state).matches("[a-zA-Z]{2}")) {
+
+      invalidate(state, "Use a two-letter state abbreviation.");
+    }
+
+    if (require(zip, "ZIP code") && !text(zip).matches("\\d{5}(-\\d{4})?")) {
+
+      invalidate(zip, "Enter a valid ZIP code.");
+    }
+
     require(emergencyContactName, "Emergency contact name");
-    require(emergencyContactPhone, "Emergency contact phone");
-
-    if (dateOfBirth.getValue() == null) {
-      throw new IllegalArgumentException("Date of birth is required.");
-    }
-
-    if (dateOfBirth.getValue().isAfter(LocalDate.now())) {
-      throw new IllegalArgumentException("Date of birth cannot be in the future.");
-    }
-
-    if (hireDate.getValue() == null) {
-      throw new IllegalArgumentException("Hire date is required.");
-    }
-
-    if (hireDate.getValue().isBefore(dateOfBirth.getValue())) {
-      throw new IllegalArgumentException("Hire date cannot precede date of birth.");
-    }
-
-    normalizeSsn(ssn.getText());
-
-    if (!email.getText().strip().matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
-      throw new IllegalArgumentException("Enter a valid email address.");
-    }
-
-    if (!state.getText().strip().matches("[a-zA-Z]{2}")) {
-      throw new IllegalArgumentException("State must be a two-letter abbreviation.");
-    }
-
-    if (!zip.getText().strip().matches("\\d{5}(-\\d{4})?")) {
-      throw new IllegalArgumentException("Enter a valid ZIP code.");
-    }
-
-    validatePhone(phone, "Phone number");
 
     validatePhone(emergencyContactPhone, "Emergency contact phone");
 
-    parseSalary();
+    return firstInvalid == null;
   }
 
-  private void require(TextField field, String name) {
-    if (field.getText().isBlank()) {
-      field.requestFocus();
+  private void validateDates() {
+    var birth = dateOfBirth.getValue();
+    var hired = hireDate.getValue();
 
-      throw new IllegalArgumentException(name + " is required.");
+    if (birth == null) {
+      invalidate(dateOfBirth, "Date of birth is required.");
+
+    } else if (birth.isAfter(LocalDate.now())) {
+      invalidate(dateOfBirth, "Date of birth cannot be in the future.");
+    }
+
+    if (hired == null) {
+      invalidate(hireDate, "Hire date is required.");
+
+    } else if (birth != null && hired.isBefore(birth)) {
+      invalidate(hireDate, "Hire date cannot precede date of birth.");
     }
   }
 
-  private void validatePhone(TextField field, String name) {
-    var value = field.getText().strip();
+  private void validateSsn() {
+    if (!require(ssn, "SSN")) {
+      return;
+    }
+
+    var digits = text(ssn).replace("-", "");
+
+    if (!digits.matches("\\d{9}")) {
+      invalidate(ssn, "SSN must contain nine digits.");
+    }
+  }
+
+  private void validateEmail() {
+    if (!require(email, "Email address")) {
+      return;
+    }
+
+    if (!text(email).matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+
+      invalidate(email, "Enter a valid email address.");
+    }
+  }
+
+  private void validatePhone(TextField field, String title) {
+
+    if (!require(field, title)) {
+      return;
+    }
+
+    var value = text(field);
     var digits = value.replaceAll("\\D", "");
 
     if (!value.matches("[+0-9().\\s-]+") || digits.length() < 7 || digits.length() > 15) {
-      throw new IllegalArgumentException(name + " is invalid.");
+
+      invalidate(field, "Enter a valid phone number.");
     }
   }
 
-  private String normalizeSsn(String value) {
-    var digits = value.strip().replace("-", "");
-
-    if (!digits.matches("\\d{9}")) {
-      throw new IllegalArgumentException("SSN must contain nine digits.");
+  private void validateSalary() {
+    if (!require(salary, "Annual salary")) {
+      return;
     }
+
+    var value = text(salary);
+
+    if (!value.matches("\\d{1,12}(\\.\\d{1,2})?") || new BigDecimal(value).signum() <= 0) {
+
+      invalidate(salary, "Enter a positive salary with up to two decimal places.");
+    }
+  }
+
+  private boolean require(TextField field, String title) {
+
+    if (text(field).isBlank()) {
+      invalidate(field, title + " is required.");
+
+      return false;
+    }
+
+    return true;
+  }
+
+  private String normalizeSsn(String value) {
+    var digits = value.replace("-", "");
 
     return digits.substring(0, 3) + "-" + digits.substring(3, 5) + "-" + digits.substring(5);
   }
 
-  private BigDecimal parseSalary() {
-    try {
-      var value = new BigDecimal(salary.getText().strip());
+  private String text(TextField field) {
+    return field.getText().strip();
+  }
 
-      if (value.signum() <= 0 || value.stripTrailingZeros().scale() > 2) {
-        throw new NumberFormatException();
+  private void invalidate(Control control, String message) {
+
+    fields.get(control).setError(message);
+
+    if (firstInvalid == null) {
+      firstInvalid = control;
+    }
+  }
+
+  private void clearValidation() {
+    firstInvalid = null;
+
+    fields.values().forEach(FormField::clearError);
+
+    clearFeedback();
+  }
+
+  private void focusInvalidField() {
+    var target = firstInvalid;
+
+    if (target == null) {
+      return;
+    }
+
+    target.requestFocus();
+
+    Platform.runLater(() -> {
+      if (target.getScene() == null) {
+        return;
       }
 
-      return value.setScale(2);
+      revealField(target);
+    });
+  }
 
-    } catch (NumberFormatException exception) {
-      throw new IllegalArgumentException(
-          "Salary must be positive with at most two decimal places.");
+  private void revealField(Control target) {
+    Node ancestor = target.getParent();
+
+    while (ancestor != null && !(ancestor instanceof ScrollPane)) {
+
+      ancestor = ancestor.getParent();
     }
+
+    if (!(ancestor instanceof ScrollPane scroll)) {
+      return;
+    }
+
+    var content = scroll.getContent();
+
+    if (content == null) {
+      return;
+    }
+
+    var sceneBounds = target.localToScene(target.getBoundsInLocal());
+
+    var contentBounds = content.sceneToLocal(sceneBounds);
+
+    double available =
+        content.getLayoutBounds().getHeight() - scroll.getViewportBounds().getHeight();
+
+    if (available <= 0) {
+      return;
+    }
+
+    double fraction =
+        Math.max(0, Math.min(1, (contentBounds.getMinY() - Theme.SPACE_8) / available));
+
+    scroll.setVvalue(scroll.getVmin() + fraction * (scroll.getVmax() - scroll.getVmin()));
   }
 
   private void showError(String message) {
     feedback.setText(message);
     feedback.setManaged(true);
     feedback.setVisible(true);
+  }
+
+  private void clearFeedback() {
+    feedback.setText("");
+    feedback.setManaged(false);
+    feedback.setVisible(false);
   }
 }

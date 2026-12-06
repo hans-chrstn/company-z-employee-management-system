@@ -1,12 +1,13 @@
 package com.companyz.ems.ui.view;
 
 import com.companyz.ems.ui.component.ActionButton;
+import com.companyz.ems.ui.component.FormField;
 import com.companyz.ems.ui.component.PageHeader;
+import com.companyz.ems.ui.component.Ui;
 import com.companyz.ems.ui.model.EmployeeRow;
 import com.companyz.ems.ui.model.PayrollRow;
 import com.companyz.ems.ui.theme.Theme;
 import java.math.BigDecimal;
-import java.text.NumberFormat;
 import java.time.Month;
 import java.time.YearMonth;
 import java.time.format.TextStyle;
@@ -17,17 +18,14 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import javafx.beans.property.ReadOnlyObjectWrapper;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Spinner;
-import javafx.scene.control.TableCell;
-import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.layout.FlowPane;
-import javafx.scene.layout.Region;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
@@ -62,23 +60,18 @@ public final class ReportsView extends VBox {
 
   private final Spinner<Integer> year = new Spinner<>(1900, 2100, YearMonth.now().getYear());
 
-  private final VBox periodControls = new VBox(8);
+  private final HBox periodControls = new HBox(Theme.SPACE_3);
 
-  private final VBox results = new VBox(16);
+  private final VBox results = new VBox(Theme.SPACE_4);
 
-  private final Label reportTitle = new Label("Report results");
-
-  private final Label reportDescription = new Label("Generate a report to display results.");
-
-  private final Label summary = new Label();
-
-  private final NumberFormat currency = NumberFormat.getCurrencyInstance(Locale.US);
+  private final Label explanation = Ui.caption("");
 
   public ReportsView(List<EmployeeRow> employees, List<PayrollRow> payroll) {
+
     this.employees = Objects.requireNonNull(employees);
     this.payroll = Objects.requireNonNull(payroll);
 
-    setSpacing(24);
+    setSpacing(Theme.SPACE_6);
     setFillWidth(true);
 
     configureFilters();
@@ -87,20 +80,18 @@ public final class ReportsView extends VBox {
         .addAll(
             new PageHeader("Management reports", "Generate employee and payroll reports."),
             createFilterSection(),
-            createResultsSection());
+            Ui.divider(),
+            results);
 
     configureListeners();
 
+    updatePeriodControls();
     clearResults();
   }
 
   private void configureFilters() {
     reportType.getItems().setAll(ReportType.values());
-
     reportType.setValue(ReportType.PAY_BY_JOB_TITLE);
-
-    reportType.setMaxWidth(Double.MAX_VALUE);
-    reportType.setPrefHeight(42);
 
     month.getItems().setAll(Month.values());
 
@@ -125,14 +116,38 @@ public final class ReportsView extends VBox {
             .orElse(YearMonth.now());
 
     month.setValue(latestMonth.getMonth());
-    month.setPrefWidth(160);
-    month.setPrefHeight(42);
 
     year.getValueFactory().setValue(latestMonth.getYear());
 
-    year.setPrefWidth(110);
-    year.setPrefHeight(42);
     year.setEditable(false);
+  }
+
+  private VBox createFilterSection() {
+    var typeField = new FormField("Report type", reportType);
+
+    typeField.setPrefWidth(285);
+
+    var monthField = new FormField("Month", month);
+    monthField.setPrefWidth(145);
+
+    var yearField = new FormField("Year", year);
+    yearField.setPrefWidth(105);
+
+    periodControls.getChildren().addAll(monthField, yearField);
+
+    periodControls.setAlignment(Pos.BOTTOM_LEFT);
+
+    var generate =
+        new ActionButton("Generate report", ActionButton.Variant.PRIMARY, this::generateReport);
+
+    var controls = new FlowPane(Theme.SPACE_3, Theme.SPACE_3);
+
+    controls.setAlignment(Pos.CENTER_LEFT);
+    controls.setRowValignment(VPos.BOTTOM);
+
+    controls.getChildren().addAll(typeField, periodControls, generate);
+
+    return new VBox(Theme.SPACE_3, controls, explanation);
   }
 
   private void configureListeners() {
@@ -148,97 +163,16 @@ public final class ReportsView extends VBox {
     year.valueProperty().addListener((observable, previous, current) -> clearResults());
   }
 
-  private VBox createFilterSection() {
-    var section = createSurface();
-
-    var reportField = createField("Report type", reportType);
-
-    var periodFields = new FlowPane(12, 12);
-
-    periodFields.getChildren().addAll(createField("Month", month), createField("Year", year));
-
-    periodControls.getChildren().add(periodFields);
-
-    var generate =
-        new ActionButton("Generate report", ActionButton.Variant.PRIMARY, this::generateReport);
-
-    var explanation =
-        new Label(
-            "Monthly payroll reports use historical earnings. "
-                + "Employee grouping uses current employee records.");
-
-    explanation.setWrapText(true);
-
-    explanation.setStyle(
-        """
-        -fx-font-size: 12px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
-
-    section
-        .getChildren()
-        .addAll(
-            createSectionTitle("Report configuration"),
-            reportField,
-            periodControls,
-            explanation,
-            generate);
-
-    updatePeriodControls();
-
-    return section;
-  }
-
-  private VBox createResultsSection() {
-    var section = createSurface();
-
-    reportTitle.setStyle(
-        """
-        -fx-font-size: 18px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
-
-    reportDescription.setWrapText(true);
-
-    reportDescription.setStyle(
-        """
-        -fx-font-size: 13px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
-
-    summary.setWrapText(true);
-
-    summary.setStyle(
-        """
-        -fx-font-size: 16px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
-
-    var notice = new Label("Demonstration data — not connected to MySQL.");
-
-    notice.setStyle(
-        """
-        -fx-font-size: 12px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
-
-    section.getChildren().addAll(reportTitle, reportDescription, results, summary, notice);
-
-    return section;
-  }
-
   private void updatePeriodControls() {
-    boolean requiresPeriod = reportType.getValue() != ReportType.EMPLOYEES_BY_JOB_TITLE;
+    boolean monthly = reportType.getValue() != ReportType.EMPLOYEES_BY_JOB_TITLE;
 
-    periodControls.setVisible(requiresPeriod);
-    periodControls.setManaged(requiresPeriod);
+    periodControls.setManaged(monthly);
+    periodControls.setVisible(monthly);
+
+    explanation.setText(
+        monthly
+            ? "Uses historical gross earnings recorded during the selected month."
+            : "Groups employees by their current job titles.");
   }
 
   private void generateReport() {
@@ -255,6 +189,7 @@ public final class ReportsView extends VBox {
 
   private void generatePayrollReport(
       String title, String groupHeading, Function<PayrollRow, String> classifier) {
+
     var selectedMonth = YearMonth.of(year.getValue(), month.getValue());
 
     var statements =
@@ -281,35 +216,42 @@ public final class ReportsView extends VBox {
     var totalEarnings =
         rows.stream().map(PayrollSummary::totalEarnings).reduce(BigDecimal.ZERO, BigDecimal::add);
 
+    long employeesPaid = statements.stream().map(PayrollRow::employeeId).distinct().count();
+
     var table = new TableView<PayrollSummary>();
 
-    table.getColumns().add(createColumn(groupHeading, PayrollSummary::group, 180));
+    table.getColumns().add(Ui.column(groupHeading, PayrollSummary::group, 180));
 
-    table.getColumns().add(createColumn("Employees paid", PayrollSummary::employeeCount, 130));
+    table.getColumns().add(Ui.column("Employees paid", PayrollSummary::employeeCount, 125));
 
-    table.getColumns().add(createColumn("Pay statements", PayrollSummary::statementCount, 130));
+    table.getColumns().add(Ui.column("Pay statements", PayrollSummary::statementCount, 125));
 
-    table.getColumns().add(createMoneyColumn("Total earnings", PayrollSummary::totalEarnings));
+    table.getColumns().add(Ui.moneyColumn("Total earnings", PayrollSummary::totalEarnings, 150));
 
-    configureTable(table);
+    Ui.configureTable(table, "No payroll records found for this month.");
 
     table.getItems().setAll(rows);
 
-    table.setPlaceholder(new Label("No payroll records found for this month."));
+    Ui.fitTable(table, 4, 10);
 
-    reportTitle.setText(title);
-
-    reportDescription.setText(
+    String period =
         selectedMonth.getMonth().getDisplayName(TextStyle.FULL, Locale.US)
             + " "
-            + selectedMonth.getYear()
-            + " — "
-            + statements.size()
-            + " pay statement(s)");
+            + selectedMonth.getYear();
 
-    summary.setText("Total gross earnings: " + currency.format(totalEarnings));
+    var amount = Ui.label(Ui.money(totalEarnings), 32, Theme.TEXT_PRIMARY, true);
 
-    results.getChildren().setAll(table);
+    var financialSummary =
+        new VBox(
+            Theme.SPACE_1,
+            Ui.caption("Total gross earnings"),
+            amount,
+            Ui.body(
+                "%d employees paid · %d statements".formatted(employeesPaid, statements.size())));
+
+    results
+        .getChildren()
+        .setAll(Ui.sectionTitle(title), Ui.caption(period), financialSummary, table);
   }
 
   private void generateEmployeeReport() {
@@ -323,149 +265,40 @@ public final class ReportsView extends VBox {
 
     var table = new TableView<EmployeeRow>();
 
-    table.getColumns().add(createColumn("Job title", EmployeeRow::jobTitle, 180));
+    table.getColumns().add(Ui.column("Job title", EmployeeRow::jobTitle, 180));
 
-    table.getColumns().add(createColumn("Employee ID", EmployeeRow::id, 100));
+    table.getColumns().add(Ui.column("Employee ID", EmployeeRow::id, 100));
 
-    table.getColumns().add(createColumn("Employee name", EmployeeRow::name, 180));
+    table.getColumns().add(Ui.column("Employee name", EmployeeRow::name, 180));
 
-    table.getColumns().add(createColumn("Division", EmployeeRow::division, 160));
+    table.getColumns().add(Ui.column("Division", EmployeeRow::division, 160));
 
-    configureTable(table);
+    Ui.configureTable(table, "No employee records found.");
 
-    // Preserve the grouping by job title.
+    table.getItems().setAll(groupedEmployees);
+
     for (var column : table.getColumns()) {
       column.setSortable(false);
     }
 
-    table.getItems().setAll(groupedEmployees);
-
-    table.setPlaceholder(new Label("No employee records found."));
+    Ui.fitTable(table, 4, 10);
 
     long jobTitles = groupedEmployees.stream().map(EmployeeRow::jobTitle).distinct().count();
 
-    reportTitle.setText("Employees grouped by job title");
-
-    reportDescription.setText("Current employee assignments.");
-
-    summary.setText(
-        "%d employee(s) across %d job title(s).".formatted(groupedEmployees.size(), jobTitles));
-
-    results.getChildren().setAll(table);
-  }
-
-  private <R, T> TableColumn<R, T> createColumn(
-      String title, Function<R, T> value, double preferredWidth) {
-    var column = new TableColumn<R, T>(title);
-
-    column.setPrefWidth(preferredWidth);
-
-    column.setCellValueFactory(data -> new ReadOnlyObjectWrapper<>(value.apply(data.getValue())));
-
-    return column;
-  }
-
-  private TableColumn<PayrollSummary, BigDecimal> createMoneyColumn(
-      String title, Function<PayrollSummary, BigDecimal> value) {
-    var column = createColumn(title, value, 150);
-
-    column.setCellFactory(tableColumn ->
-        new TableCell<PayrollSummary, BigDecimal>() {
-
-          @Override
-          protected void updateItem(BigDecimal amount, boolean empty) {
-            super.updateItem(amount, empty);
-
-            setText(empty || amount == null ? null : currency.format(amount));
-
-            setAlignment(Pos.CENTER_RIGHT);
-          }
-        });
-
-    return column;
-  }
-
-  private <T> void configureTable(TableView<T> table) {
-    table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-
-    table.setPrefHeight(340);
-    table.setMinHeight(220);
-    table.setFixedCellSize(38);
-
-    table.setStyle(
-        """
-        -fx-background-color: %s;
-        -fx-border-color: %s;
-        -fx-border-radius: 6px;
-        """
-            .formatted(Theme.SURFACE, Theme.BORDER));
+    results
+        .getChildren()
+        .setAll(
+            Ui.sectionTitle("Employees grouped by job title"),
+            Ui.body(
+                "%d employees across %d job titles.".formatted(groupedEmployees.size(), jobTitles)),
+            table);
   }
 
   private void clearResults() {
-    reportTitle.setText("Report results");
-
-    reportDescription.setText("Generate a report to display results.");
-
-    summary.setText("");
-
-    var placeholder = new Label("No report generated.");
-
-    placeholder.setPadding(new Insets(32));
-
-    placeholder.setStyle(
-        """
-        -fx-font-size: 14px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
-
-    results.getChildren().setAll(placeholder);
-  }
-
-  private VBox createField(String name, Region control) {
-    var label = new Label(name);
-
-    label.setLabelFor(control);
-
-    label.setStyle(
-        """
-        -fx-font-size: 13px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
-
-    return new VBox(8, label, control);
-  }
-
-  private Label createSectionTitle(String title) {
-    var label = new Label(title);
-
-    label.setStyle(
-        """
-        -fx-font-size: 18px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
-
-    return label;
-  }
-
-  private VBox createSurface() {
-    var surface = new VBox(16);
-
-    surface.setPadding(new Insets(20));
-
-    surface.setStyle(
-        """
-        -fx-background-color: %s;
-        -fx-background-radius: 8px;
-        -fx-border-color: %s;
-        -fx-border-radius: 8px;
-        """
-            .formatted(Theme.SURFACE, Theme.BORDER));
-
-    return surface;
+    results
+        .getChildren()
+        .setAll(
+            Ui.sectionTitle("Report results"),
+            Ui.body("Select a report type and generate a report."));
   }
 }

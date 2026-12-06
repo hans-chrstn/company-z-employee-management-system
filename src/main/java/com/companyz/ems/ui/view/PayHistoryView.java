@@ -2,40 +2,43 @@ package com.companyz.ems.ui.view;
 
 import com.companyz.ems.ui.component.ActionButton;
 import com.companyz.ems.ui.component.PageHeader;
-import com.companyz.ems.ui.component.StatCard;
+import com.companyz.ems.ui.component.Ui;
 import com.companyz.ems.ui.model.PayrollRow;
 import com.companyz.ems.ui.theme.Theme;
 import java.math.BigDecimal;
-import java.text.NumberFormat;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Function;
-import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.control.Alert;
-import javafx.scene.control.Label;
-import javafx.scene.control.TableCell;
-import javafx.scene.control.TableColumn;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 public final class PayHistoryView extends VBox {
+
+  private static final DateTimeFormatter DATE_FORMAT =
+      DateTimeFormatter.ofPattern("MMMM d, uuuu", Locale.US);
 
   private final int employeeId;
   private final List<PayrollRow> payroll;
 
   private final TableView<PayrollRow> table = new TableView<>();
 
-  private final NumberFormat currency = NumberFormat.getCurrencyInstance(Locale.US);
-
   public PayHistoryView(int employeeId, List<PayrollRow> payroll) {
+
     if (employeeId <= 0) {
       throw new IllegalArgumentException("Invalid employee ID.");
     }
@@ -45,98 +48,73 @@ public final class PayHistoryView extends VBox {
     this.payroll = List.copyOf(Objects.requireNonNull(payroll));
 
     if (this.payroll.stream().anyMatch(statement -> statement.employeeId() != employeeId)) {
+
       throw new IllegalArgumentException("Payroll records do not belong to this session.");
     }
 
-    setSpacing(24);
+    setSpacing(Theme.SPACE_6);
     setFillWidth(true);
-
-    getChildren()
-        .addAll(
-            new PageHeader(
-                "Pay statement history",
-                "Review your historical earnings, " + "payroll deductions and net pay."),
-            createStatistics(),
-            createStatementsSection());
-  }
-
-  private HBox createStatistics() {
-    var grossEarnings =
-        payroll.stream().map(PayrollRow::earnings).reduce(BigDecimal.ZERO, BigDecimal::add);
-
-    var deductions =
-        payroll.stream().map(PayrollRow::totalDeductions).reduce(BigDecimal.ZERO, BigDecimal::add);
-
-    var netPay = payroll.stream().map(PayrollRow::netPay).reduce(BigDecimal.ZERO, BigDecimal::add);
-
-    var statistics =
-        new HBox(
-            16,
-            new StatCard(
-                "Total gross earnings", currency.format(grossEarnings), "All available statements"),
-            new StatCard(
-                "Total deductions", currency.format(deductions), "Taxes and other deductions"),
-            new StatCard("Total net pay", currency.format(netPay), "Earnings after deductions"));
-
-    for (var card : statistics.getChildren()) {
-      HBox.setHgrow(card, Priority.ALWAYS);
-    }
-
-    return statistics;
-  }
-
-  private VBox createStatementsSection() {
-    var section = createSurface();
-
-    var spacer = new Region();
-
-    HBox.setHgrow(spacer, Priority.ALWAYS);
-
-    var count = new Label(payroll.size() + " statement(s)");
-
-    count.setStyle(
-        """
-        -fx-font-size: 13px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
-
-    var heading = new HBox(12, createSectionTitle("Your pay statements"), spacer, count);
-
-    heading.setAlignment(Pos.CENTER_LEFT);
 
     configureTable();
 
-    var notice =
-        new Label(
-            "Demonstration payroll records for employee #"
-                + employeeId
-                + ". Not connected to MySQL.");
+    getChildren()
+        .addAll(
+            new PageHeader("Pay history", "Review your earnings, deductions and pay statements."),
+            createSummary(),
+            Ui.divider(),
+            createStatementsSection());
+  }
 
-    notice.setWrapText(true);
+  private VBox createSummary() {
+    var summary = new FlowPane(Theme.SPACE_8, Theme.SPACE_4);
 
-    notice.setStyle(
-        """
-        -fx-font-size: 12px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
+    summary
+        .getChildren()
+        .addAll(
+            metric("Total net pay", sum(PayrollRow::netPay), 32),
+            metric("Gross earnings", sum(PayrollRow::earnings), 24),
+            metric("Total deductions", sum(PayrollRow::totalDeductions), 24));
 
-    section.getChildren().addAll(heading, table, createActions(), notice);
+    return new VBox(Theme.SPACE_3, Ui.caption("All available pay statements"), summary);
+  }
 
-    return section;
+  private VBox metric(String title, BigDecimal value, int size) {
+
+    return new VBox(
+        Theme.SPACE_1,
+        Ui.caption(title),
+        Ui.label(Ui.money(value), size, Theme.TEXT_PRIMARY, true));
+  }
+
+  private BigDecimal sum(Function<PayrollRow, BigDecimal> value) {
+
+    return payroll.stream().map(value).reduce(BigDecimal.ZERO, BigDecimal::add);
+  }
+
+  private VBox createStatementsSection() {
+    var header = Ui.sectionTitle("Pay statements");
+
+    HBox.setHgrow(header, Priority.ALWAYS);
+
+    var count = Ui.caption(payroll.size() + (payroll.size() == 1 ? " statement" : " statements"));
+
+    var heading = new HBox(Theme.SPACE_3, header, count);
+
+    heading.setAlignment(Pos.CENTER_LEFT);
+
+    return new VBox(Theme.SPACE_3, heading, table, createActions());
   }
 
   private void configureTable() {
-    table.getColumns().add(createColumn("Statement ID", PayrollRow::payId, 100));
+    table.getColumns().add(Ui.column("Statement ID", PayrollRow::payId, 95));
 
-    table.getColumns().add(createColumn("Pay date", PayrollRow::payDate, 130));
+    table.getColumns().add(Ui.column("Pay date", PayrollRow::payDate, 125));
 
-    table.getColumns().add(createMoneyColumn("Gross earnings", PayrollRow::earnings));
+    table.getColumns().add(Ui.moneyColumn("Gross earnings", PayrollRow::earnings, 135));
 
-    table.getColumns().add(createMoneyColumn("Deductions", PayrollRow::totalDeductions));
+    table.getColumns().add(Ui.moneyColumn("Deductions", PayrollRow::totalDeductions, 120));
 
-    table.getColumns().add(createMoneyColumn("Net pay", PayrollRow::netPay));
+    table.getColumns().add(Ui.moneyColumn("Net pay", PayrollRow::netPay, 130));
 
     var sortedPayroll =
         payroll.stream()
@@ -148,37 +126,38 @@ public final class PayHistoryView extends VBox {
 
     table.getItems().setAll(sortedPayroll);
 
-    // Maintain newest-first ordering.
     for (var column : table.getColumns()) {
       column.setSortable(false);
     }
 
-    table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+    Ui.configureTable(table, "No pay statements are available.");
 
-    table.setPrefHeight(340);
-    table.setMinHeight(220);
-    table.setFixedCellSize(38);
+    Ui.fitTable(table, 4, 10);
 
-    table.setPlaceholder(new Label("No pay statements are available."));
-
-    table.setStyle(
-        """
-        -fx-background-color: %s;
-        -fx-border-color: %s;
-        -fx-border-radius: 6px;
-        """
-            .formatted(Theme.SURFACE, Theme.BORDER));
-
-    table.setRowFactory(view -> {
+    table.setRowFactory(ignored -> {
       var row = new TableRow<PayrollRow>();
 
       row.setOnMouseClicked(event -> {
-        if (event.getClickCount() == 2 && !row.isEmpty()) {
-          showStatement(row.getItem());
+        if (event.getButton() == MouseButton.PRIMARY
+            && event.getClickCount() == 2
+            && !row.isEmpty()) {
+
+          table.getSelectionModel().select(row.getItem());
+
+          viewSelectedStatement();
         }
       });
 
       return row;
+    });
+
+    table.setOnKeyPressed(event -> {
+      if (event.getCode() == KeyCode.ENTER && table.getSelectionModel().getSelectedItem() != null) {
+
+        viewSelectedStatement();
+
+        event.consume();
+      }
     });
   }
 
@@ -187,9 +166,30 @@ public final class PayHistoryView extends VBox {
         new ActionButton(
             "View statement", ActionButton.Variant.PRIMARY, this::viewSelectedStatement);
 
-    view.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
+    var selection = table.getSelectionModel().selectedItemProperty();
 
-    var actions = new HBox(12, view);
+    view.disableProperty().bind(selection.isNull());
+
+    var selectedDate = Ui.caption("");
+
+    selectedDate
+        .textProperty()
+        .bind(
+            Bindings.createStringBinding(
+                () -> {
+                  var statement = selection.get();
+
+                  return statement == null
+                      ? "Select a statement to view its breakdown."
+                      : statement.payDate().format(DATE_FORMAT);
+                },
+                selection));
+
+    selectedDate.setMinWidth(0);
+
+    HBox.setHgrow(selectedDate, Priority.ALWAYS);
+
+    var actions = new HBox(Theme.SPACE_3, selectedDate, view);
 
     actions.setAlignment(Pos.CENTER_LEFT);
 
@@ -209,115 +209,98 @@ public final class PayHistoryView extends VBox {
       throw new IllegalArgumentException("Access denied.");
     }
 
-    var dialog = new Alert(Alert.AlertType.INFORMATION);
+    var dialog = new Dialog<ButtonType>();
 
     dialog.initOwner(getScene().getWindow());
 
     dialog.setTitle("Pay statement");
+    dialog.setResizable(true);
 
-    dialog.setHeaderText("Pay statement #" + statement.payId() + " — " + statement.payDate());
+    var pane = dialog.getDialogPane();
 
-    dialog.setContentText(
-        """
-        Employee ID: %d
-        Pay date: %s
+    Ui.configureDialog(pane);
 
-        EARNINGS
-        Gross earnings: %s
+    pane.getButtonTypes().add(ButtonType.CLOSE);
 
-        DEDUCTIONS
-        Federal income tax: %s
-        Medicare: %s
-        Social Security: %s
-        State income tax: %s
-        Retirement contributions: %s
-        Healthcare: %s
+    var heading =
+        new PageHeader(
+            "Pay statement #" + statement.payId(),
+            statement.payDate().format(DATE_FORMAT) + " · Employee #" + employeeId);
 
-        Total deductions: %s
+    var netPay = metric("Net pay", statement.netPay(), 36);
 
-        NET PAY: %s
+    var earnings =
+        new VBox(
+            Theme.SPACE_3,
+            Ui.sectionTitle("Earnings"),
+            amountRow("Gross earnings", statement.earnings(), true));
 
-        Demonstration pay statement.
-        """
-            .formatted(
-                statement.employeeId(),
-                statement.payDate(),
-                currency.format(statement.earnings()),
-                currency.format(statement.federalTax()),
-                currency.format(statement.medicare()),
-                currency.format(statement.socialSecurity()),
-                currency.format(statement.stateTax()),
-                currency.format(statement.retirement()),
-                currency.format(statement.healthCare()),
-                currency.format(statement.totalDeductions()),
-                currency.format(statement.netPay())));
+    var deductions =
+        new VBox(
+            Theme.SPACE_3,
+            Ui.sectionTitle("Deductions"),
+            amountRow("Federal income tax", statement.federalTax(), false),
+            amountRow("Medicare", statement.medicare(), false),
+            amountRow("Social Security", statement.socialSecurity(), false),
+            amountRow("State income tax", statement.stateTax(), false),
+            amountRow("Retirement contributions", statement.retirement(), false),
+            amountRow("Healthcare", statement.healthCare(), false),
+            Ui.divider(),
+            amountRow("Total deductions", statement.totalDeductions(), true));
 
-    dialog.getDialogPane().setMinWidth(460);
+    var content =
+        new VBox(
+            Theme.SPACE_5,
+            heading,
+            netPay,
+            Ui.divider(),
+            earnings,
+            Ui.divider(),
+            deductions,
+            Ui.divider(),
+            amountRow("Net pay", statement.netPay(), true));
 
-    dialog.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
+    content.setPadding(new Insets(0, Theme.SPACE_3, Theme.SPACE_3, 0));
+
+    var scroll = new ScrollPane(content);
+
+    scroll.setFitToWidth(true);
+
+    scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+
+    scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+
+    scroll.setPrefViewportWidth(440);
+    scroll.setPrefViewportHeight(400);
+
+    pane.setContent(scroll);
+
+    pane.setPrefWidth(500);
 
     dialog.showAndWait();
   }
 
-  private <T> TableColumn<PayrollRow, T> createColumn(
-      String title, Function<PayrollRow, T> value, double preferredWidth) {
-    var column = new TableColumn<PayrollRow, T>(title);
+  private HBox amountRow(String title, BigDecimal amount, boolean emphasized) {
 
-    column.setPrefWidth(preferredWidth);
+    var name =
+        Ui.label(
+            title,
+            Theme.FONT_BODY,
+            emphasized ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY,
+            emphasized);
 
-    column.setCellValueFactory(data -> new ReadOnlyObjectWrapper<>(value.apply(data.getValue())));
+    name.setMinWidth(0);
 
-    return column;
-  }
+    HBox.setHgrow(name, Priority.ALWAYS);
 
-  private TableColumn<PayrollRow, BigDecimal> createMoneyColumn(
-      String title, Function<PayrollRow, BigDecimal> value) {
-    var column = createColumn(title, value, 150);
+    var value = Ui.label(Ui.money(amount), Theme.FONT_BODY, Theme.TEXT_PRIMARY, emphasized);
 
-    column.setCellFactory(tableColumn ->
-        new TableCell<PayrollRow, BigDecimal>() {
+    value.setAlignment(Pos.CENTER_RIGHT);
 
-          @Override
-          protected void updateItem(BigDecimal amount, boolean empty) {
-            super.updateItem(amount, empty);
+    var row = new HBox(Theme.SPACE_4, name, value);
 
-            setText(empty || amount == null ? null : currency.format(amount));
+    row.setAlignment(Pos.CENTER_LEFT);
 
-            setAlignment(Pos.CENTER_RIGHT);
-          }
-        });
-
-    return column;
-  }
-
-  private Label createSectionTitle(String title) {
-    var label = new Label(title);
-
-    label.setStyle(
-        """
-        -fx-font-size: 18px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
-
-    return label;
-  }
-
-  private VBox createSurface() {
-    var surface = new VBox(16);
-
-    surface.setPadding(new Insets(20));
-
-    surface.setStyle(
-        """
-        -fx-background-color: %s;
-        -fx-background-radius: 8px;
-        -fx-border-color: %s;
-        -fx-border-radius: 8px;
-        """
-            .formatted(Theme.SURFACE, Theme.BORDER));
-
-    return surface;
+    return row;
   }
 }

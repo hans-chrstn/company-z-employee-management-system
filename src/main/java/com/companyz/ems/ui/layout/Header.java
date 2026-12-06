@@ -1,60 +1,63 @@
 package com.companyz.ems.ui.layout;
 
-import com.companyz.ems.security.Role;
+import com.companyz.ems.ui.component.Ui;
+import com.companyz.ems.ui.icon.Icon;
+import com.companyz.ems.ui.icon.IconView;
 import com.companyz.ems.ui.navigation.Route;
 import com.companyz.ems.ui.theme.Theme;
+import java.util.Objects;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 
 public final class Header extends HBox {
 
-  private final Label pageTitle = new Label(Route.DASHBOARD.getTitle());
+  private static final double HEADER_HEIGHT = 64;
 
-  public Header(Role role) {
+  private final Label pageTitle =
+      Ui.label(Route.DASHBOARD.getTitle(), Theme.FONT_LABEL, Theme.TEXT_PRIMARY, true);
+
+  public Header() {
+    configureLayout();
+
+    getChildren().add(createBreadcrumb());
+  }
+
+  private void configureLayout() {
     setAlignment(Pos.CENTER_LEFT);
-    setPadding(new Insets(18, 24, 18, 24));
-    setSpacing(16);
+
+    setSpacing(Theme.SPACE_4);
+
+    setMinHeight(HEADER_HEIGHT);
+
+    setPrefHeight(HEADER_HEIGHT);
+
+    setPadding(new Insets(0, Theme.SPACE_8, 0, Theme.SPACE_8));
 
     setStyle(
         """
         -fx-background-color: %s;
-        -fx-border-color: transparent transparent %s transparent;
+        -fx-border-color: transparent transparent
+            %s transparent;
+        -fx-border-width: 0 0 1px 0;
         """
             .formatted(Theme.SURFACE, Theme.BORDER));
+  }
 
-    pageTitle.setStyle(
-        """
-        -fx-font-size: 18px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
+  private HBox createBreadcrumb() {
+    var workspace = Ui.label("Workspace", Theme.FONT_LABEL, Theme.TEXT_SECONDARY, false);
 
-    var spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
+    var separator = new IconView(Icon.CHEVRON_RIGHT, 14, Theme.TEXT_MUTED);
 
-    var roleLabel =
-        new Label(
-            switch (role) {
-              case HR_ADMIN -> "HR Administrator";
-              case EMPLOYEE -> "General Employee";
-            });
+    var breadcrumb = new HBox(Theme.SPACE_2, workspace, separator, pageTitle);
 
-    roleLabel.setStyle(
-        """
-        -fx-font-size: 13px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
+    breadcrumb.setAlignment(Pos.CENTER_LEFT);
 
-    getChildren().addAll(pageTitle, spacer, roleLabel);
+    return breadcrumb;
   }
 
   public void setPageTitle(Route route) {
-    pageTitle.setText(route.getTitle());
+    pageTitle.setText(Objects.requireNonNull(route).getTitle());
   }
 }
