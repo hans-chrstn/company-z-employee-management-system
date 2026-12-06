@@ -182,8 +182,6 @@ public final class PersonalInformationView extends VBox {
       return;
     }
 
-    // Reject another employee's ID before
-    // performing any record lookup.
     if (id != authenticatedEmployeeId) {
       showFeedback("Access denied. You may only view your own record.", true);
 

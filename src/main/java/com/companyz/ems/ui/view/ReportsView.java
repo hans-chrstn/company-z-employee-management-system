@@ -333,7 +333,6 @@ public final class ReportsView extends VBox {
 
     configureTable(table);
 
-    // Preserve the grouping by job title.
     for (var column : table.getColumns()) {
       column.setSortable(false);
     }

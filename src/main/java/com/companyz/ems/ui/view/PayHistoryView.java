@@ -148,7 +148,6 @@ public final class PayHistoryView extends VBox {
 
     table.getItems().setAll(sortedPayroll);
 
-    // Maintain newest-first ordering.
     for (var column : table.getColumns()) {
       column.setSortable(false);
     }

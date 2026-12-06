@@ -125,7 +125,6 @@ public final class LoginView extends BorderPane {
       input.setMaxWidth(Double.MAX_VALUE);
     }
 
-    // Both password controls represent the same value.
     password.textProperty().bindBidirectional(visiblePassword.textProperty());
 
     username.setOnAction(event -> activePasswordField().requestFocus());
@@ -312,8 +311,6 @@ public final class LoginView extends BorderPane {
 
     errorMessage.setMaxWidth(Double.MAX_VALUE);
 
-    // Reserve space to prevent the button from
-    // shifting when a validation message appears.
     errorMessage.setMinHeight(Theme.SPACE_6);
 
     errorMessage.setStyle(
@@ -325,7 +322,6 @@ public final class LoginView extends BorderPane {
 
     errorMessage.setVisible(false);
 
-    // Keep the feedback area in the layout.
     errorMessage.setManaged(true);
   }
 
@@ -365,9 +361,6 @@ public final class LoginView extends BorderPane {
       return;
     }
 
-    // Clear the controls before authentication so
-    // an authentication error is not cleared by
-    // the input-change listeners afterward.
     setPasswordVisible(false);
     password.clear();
 

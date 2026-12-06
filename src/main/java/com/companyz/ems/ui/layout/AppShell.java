@@ -44,14 +44,17 @@ public final class AppShell extends BorderPane {
   private final List<NewHireRow> publicNewHires;
 
   private final UserSession session;
+
   private final Role role;
 
   private final Header header;
+
   private final Sidebar sidebar;
 
   private int nextEmployeeId;
 
   public AppShell(UserSession session, Runnable onSignOut) {
+
     this.session = Objects.requireNonNull(session);
 
     this.role = session.role();
@@ -59,9 +62,11 @@ public final class AppShell extends BorderPane {
     Objects.requireNonNull(onSignOut);
 
     var demoEmployees = DemoEmployees.create();
+
     var demoPayroll = DemoPayroll.create();
 
     if (session.isAdmin()) {
+
       employees = FXCollections.observableArrayList(demoEmployees);
 
       payroll = List.copyOf(demoPayroll);
@@ -69,6 +74,7 @@ public final class AppShell extends BorderPane {
       ownEmployee = Optional.empty();
 
     } else {
+
       employees = FXCollections.observableArrayList();
 
       ownEmployee =
@@ -91,6 +97,7 @@ public final class AppShell extends BorderPane {
     sidebar = new Sidebar(session, this::showPage, onSignOut);
 
     configureLayout();
+
     configureContent();
 
     var workspace = new BorderPane();
@@ -98,15 +105,18 @@ public final class AppShell extends BorderPane {
     workspace.setMinWidth(0);
 
     workspace.setTop(header);
+
     workspace.setCenter(scrollPane);
 
     setLeft(sidebar);
+
     setCenter(workspace);
 
     showPage(Route.DASHBOARD);
   }
 
   private void configureLayout() {
+
     setStyle(
         """
         -fx-background-color: %s;
@@ -115,6 +125,7 @@ public final class AppShell extends BorderPane {
   }
 
   private void configureContent() {
+
     content.setAlignment(Pos.TOP_LEFT);
 
     content.setPadding(new Insets(Theme.SPACE_6, Theme.SPACE_8, Theme.SPACE_8, Theme.SPACE_8));
@@ -126,6 +137,7 @@ public final class AppShell extends BorderPane {
             .formatted(Theme.BACKGROUND));
 
     scrollPane.setFitToWidth(true);
+
     scrollPane.setFitToHeight(false);
 
     scrollPane.setPannable(false);
@@ -145,9 +157,11 @@ public final class AppShell extends BorderPane {
   }
 
   private void showPage(Route route) {
+
     Objects.requireNonNull(route);
 
     if (!route.isAccessibleBy(role)) {
+
       throw new IllegalArgumentException("Route is not accessible: " + route);
     }
 
@@ -155,6 +169,7 @@ public final class AppShell extends BorderPane {
   }
 
   private void displayView(Route route, Node view) {
+
     header.setPageTitle(route);
 
     sidebar.setActivePage(route);
@@ -162,12 +177,16 @@ public final class AppShell extends BorderPane {
     content.getChildren().setAll(view);
 
     scrollPane.setVvalue(0);
+
     scrollPane.setHvalue(0);
   }
 
   private Node createView(Route route) {
+
     return switch (route) {
-      case DASHBOARD -> new DashboardView(role, this::showPage);
+      case DASHBOARD ->
+          new DashboardView(
+              session, employees, payroll, ownEmployee, createNewHireRows(), this::showPage);
 
       case EMPLOYEES -> new EmployeeListView(employees, this::showPage, this::showEditEmployee);
 
@@ -188,7 +207,9 @@ public final class AppShell extends BorderPane {
   }
 
   private List<NewHireRow> createNewHireRows() {
+
     if (!session.isAdmin()) {
+
       return publicNewHires;
     }
 
@@ -196,6 +217,7 @@ public final class AppShell extends BorderPane {
   }
 
   private void showEditEmployee(EmployeeRow employee) {
+
     requireAdmin();
 
     var view =
@@ -206,10 +228,13 @@ public final class AppShell extends BorderPane {
   }
 
   private void addEmployee(EmployeeRow employee) {
+
     requireAdmin();
+
     validateUniqueEmployee(employee);
 
     if (employee.id() != nextEmployeeId) {
+
       throw new IllegalArgumentException("Invalid employee ID.");
     }
 
@@ -221,11 +246,15 @@ public final class AppShell extends BorderPane {
   }
 
   private void updateEmployee(EmployeeRow employee) {
+
     requireAdmin();
+
     validateUniqueEmployee(employee);
 
     for (int index = 0; index < employees.size(); index++) {
+
       if (employees.get(index).id() == employee.id()) {
+
         employees.set(index, employee);
 
         showPage(Route.EMPLOYEES);
@@ -238,29 +267,37 @@ public final class AppShell extends BorderPane {
   }
 
   private void validateUniqueEmployee(EmployeeRow employee) {
+
     for (var existing : employees) {
+
       if (existing.id() == employee.id()) {
         continue;
       }
 
       if (existing.ssn().equals(employee.ssn())) {
+
         throw new IllegalArgumentException("An employee with this SSN already exists.");
       }
 
       if (existing.email().equalsIgnoreCase(employee.email())) {
+
         throw new IllegalArgumentException("An employee with this email already exists.");
       }
     }
   }
 
   private void requireAdmin() {
+
     if (!session.isAdmin()) {
+
       throw new IllegalArgumentException("HR administrator privileges are required.");
     }
   }
 
   private int requireEmployeeId() {
+
     if (role != Role.EMPLOYEE || session.employeeId() == null) {
+
       throw new IllegalArgumentException("An employee session is required.");
     }
 
