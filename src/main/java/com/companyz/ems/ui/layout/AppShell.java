@@ -1,106 +1,59 @@
 package com.companyz.ems.ui.layout;
 
 import com.companyz.ems.security.Role;
+import com.companyz.ems.ui.theme.Theme;
 import java.util.Objects;
 import javafx.geometry.Insets;
-import javafx.scene.control.Button;
+import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
-import javafx.scene.layout.VBox;
 
 public final class AppShell extends BorderPane {
 
   private final StackPane content = new StackPane();
 
-  private final Role role;
-  private final Runnable onSignOut;
+  private final Header header;
+  private final Sidebar sidebar;
 
   public AppShell(Role role, Runnable onSignOut) {
-    this.role = Objects.requireNonNull(role);
-    this.onSignOut = Objects.requireNonNull(onSignOut);
+    Objects.requireNonNull(role);
+    Objects.requireNonNull(onSignOut);
 
-    setTop(createHeader());
-    setLeft(createSidebar());
-    setCenter(content);
+    header = new Header(role);
+
+    sidebar = new Sidebar(role, this::showPage, onSignOut);
+
+    content.setPadding(new Insets(24));
+    content.setAlignment(Pos.TOP_LEFT);
+
+    content.setStyle("-fx-background-color: " + Theme.BACKGROUND + ";");
+
+    var workspace = new BorderPane();
+
+    workspace.setTop(header);
+    workspace.setCenter(content);
+
+    setLeft(sidebar);
+    setCenter(workspace);
 
     showPage("Dashboard");
   }
 
-  private HBox createHeader() {
-    var title = new Label("Company Z - Employee Management System");
-
-    var spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
-
-    var roleLabel = new Label(getRoleName());
-
-    var header = new HBox(16, title, spacer, roleLabel);
-    header.setPadding(new Insets(16));
-
-    return header;
-  }
-
-  private VBox createSidebar() {
-    var sidebar = new VBox(10);
-
-    sidebar.setPadding(new Insets(16));
-    sidebar.setPrefWidth(220);
-
-    sidebar.getChildren().add(createNavigationButton("Dashboard"));
-
-    switch (role) {
-      case HR_ADMIN ->
-          sidebar
-              .getChildren()
-              .addAll(
-                  createNavigationButton("Employees"),
-                  createNavigationButton("Add Employee"),
-                  createNavigationButton("Salary Management"),
-                  createNavigationButton("Reports"));
-
-      case EMPLOYEE ->
-          sidebar
-              .getChildren()
-              .addAll(
-                  createNavigationButton("Personal Information"),
-                  createNavigationButton("Pay History"),
-                  createNavigationButton("New Hires"));
-    }
-
-    var spacer = new Region();
-    VBox.setVgrow(spacer, Priority.ALWAYS);
-
-    var signOut = new Button("Sign out");
-
-    signOut.setMaxWidth(Double.MAX_VALUE);
-    signOut.setOnAction(event -> onSignOut.run());
-
-    sidebar.getChildren().addAll(spacer, new Label(getRoleName()), signOut);
-
-    return sidebar;
-  }
-
-  private Button createNavigationButton(String name) {
-    var button = new Button(name);
-
-    button.setMaxWidth(Double.MAX_VALUE);
-    button.setOnAction(event -> showPage(name));
-
-    return button;
-  }
-
-  private String getRoleName() {
-    return switch (role) {
-      case HR_ADMIN -> "HR Administrator";
-      case EMPLOYEE -> "General Employee";
-    };
-  }
-
   private void showPage(String name) {
-    content.getChildren().setAll(new Label(name));
+    header.setPageTitle(name);
+    sidebar.setActivePage(name);
+
+    var placeholder = new Label(name);
+
+    placeholder.setStyle(
+        """
+        -fx-font-size: 28px;
+        -fx-font-weight: bold;
+        -fx-text-fill: %s;
+        """
+            .formatted(Theme.TEXT_PRIMARY));
+
+    content.getChildren().setAll(placeholder);
   }
 }
