@@ -55,11 +55,11 @@ public final class PersonalInformationView extends VBox {
   public PersonalInformationView(int authenticatedEmployeeId, Optional<EmployeeRow> ownEmployee) {
 
     if (authenticatedEmployeeId <= 0) {
+
       throw new IllegalArgumentException("Invalid authenticated employee ID.");
     }
 
     this.authenticatedEmployeeId = authenticatedEmployeeId;
-
     this.ownEmployee = Objects.requireNonNull(ownEmployee);
 
     if (ownEmployee.isPresent() && ownEmployee.get().id() != authenticatedEmployeeId) {
@@ -84,10 +84,10 @@ public final class PersonalInformationView extends VBox {
   }
 
   private void configureSearch() {
+
     criterion.getItems().setAll(SearchCriterion.values());
 
     criterion.setValue(SearchCriterion.EMPLOYEE_ID);
-
     criterion.setPrefWidth(155);
 
     searchField.setOnAction(event -> search());
@@ -99,6 +99,7 @@ public final class PersonalInformationView extends VBox {
   }
 
   private VBox createSearchSection() {
+
     var criterionField = new FormField("Search by", criterion);
 
     criterionField.setPrefWidth(155);
@@ -128,11 +129,14 @@ public final class PersonalInformationView extends VBox {
   }
 
   private void configureListeners() {
+
     criterion
         .valueProperty()
         .addListener((observable, previous, current) -> {
           searchField.clear();
+
           updateSearchPrompt();
+
           clearResults();
         });
 
@@ -140,29 +144,31 @@ public final class PersonalInformationView extends VBox {
   }
 
   private void updateSearchPrompt() {
+
     searchField.setPromptText(
         switch (criterion.getValue()) {
           case EMPLOYEE_ID -> "Enter your employee ID";
-
           case NAME -> "Enter your full name";
-
           case DATE_OF_BIRTH -> "YYYY-MM-DD";
-
           case SSN -> "XXX-XX-XXXX";
         });
   }
 
   private void search() {
+
     clearResults();
 
     var query = searchField.getText().strip();
 
     if (query.isEmpty()) {
+
       showInvalid("Enter a search value.");
+
       return;
     }
 
     try {
+
       switch (criterion.getValue()) {
         case EMPLOYEE_ID -> searchById(query);
 
@@ -172,29 +178,35 @@ public final class PersonalInformationView extends VBox {
         case DATE_OF_BIRTH -> {
           var birthDate = LocalDate.parse(query);
 
-          displayResult(ownEmployee.filter(employee -> employee.dateOfBirth().equals(birthDate)));
+          displayResult(ownEmployee.filter(employee -> birthDate.equals(employee.dateOfBirth())));
         }
 
         case SSN -> searchBySsn(query);
       }
 
     } catch (NumberFormatException exception) {
+
       showInvalid("Employee ID must be a valid integer.");
 
     } catch (DateTimeParseException exception) {
+
       showInvalid("Use a valid date in YYYY-MM-DD format.");
     }
   }
 
   private void searchById(String query) {
+
     int id = Integer.parseInt(query);
 
     if (id <= 0) {
+
       showInvalid("Employee ID must be positive.");
+
       return;
     }
 
     if (id != authenticatedEmployeeId) {
+
       showFeedback("Access denied. You may only view your own record.", Theme.ERROR);
 
       return;
@@ -204,10 +216,13 @@ public final class PersonalInformationView extends VBox {
   }
 
   private void searchBySsn(String query) {
+
     var normalized = query.replace("-", "");
 
     if (!normalized.matches("\\d{9}")) {
+
       showInvalid("Enter a nine-digit SSN.");
+
       return;
     }
 
@@ -221,6 +236,7 @@ public final class PersonalInformationView extends VBox {
   private void displayResult(Optional<EmployeeRow> employee) {
 
     if (employee.isEmpty()) {
+
       showFeedback("No matching personal employee record was found.", Theme.TEXT_SECONDARY);
 
       return;
@@ -230,7 +246,9 @@ public final class PersonalInformationView extends VBox {
   }
 
   private void displayEmployee(EmployeeRow employee) {
+
     if (employee.id() != authenticatedEmployeeId) {
+
       throw new IllegalArgumentException("Access denied.");
     }
 
@@ -240,7 +258,8 @@ public final class PersonalInformationView extends VBox {
 
     Ui.addDetail(personal, "Full name", employee.name(), 1, 0);
 
-    Ui.addDetail(personal, "Date of birth", employee.dateOfBirth().toString(), 0, 1);
+    Ui.addDetail(
+        personal, "Date of birth", Objects.toString(employee.dateOfBirth(), "Not recorded"), 0, 1);
 
     Ui.addDetail(personal, "Social Security number", employee.maskedSsn(), 1, 1);
 
@@ -250,7 +269,8 @@ public final class PersonalInformationView extends VBox {
 
     Ui.addDetail(employment, "Job title", employee.jobTitle(), 1, 0);
 
-    Ui.addDetail(employment, "Hire date", employee.hireDate().toString(), 0, 1);
+    Ui.addDetail(
+        employment, "Hire date", Objects.toString(employee.hireDate(), "Not recorded"), 0, 1);
 
     var contact = Ui.detailGrid();
 
@@ -287,16 +307,20 @@ public final class PersonalInformationView extends VBox {
             section("Emergency contact", emergency));
 
     if (criterion.getValue() == SearchCriterion.SSN) {
+
       searchField.deselect();
     }
   }
 
   private VBox section(String title, GridPane grid) {
+
     return new VBox(Theme.SPACE_4, Ui.sectionTitle(title), grid);
   }
 
   private void showInvalid(String message) {
+
     queryField.setError(message);
+
     searchField.requestFocus();
   }
 
@@ -316,11 +340,14 @@ public final class PersonalInformationView extends VBox {
   }
 
   private void reset() {
+
     searchField.clear();
+
     clearResults();
   }
 
   private void clearResults() {
+
     queryField.clearError();
 
     feedback.setText("");
@@ -330,6 +357,8 @@ public final class PersonalInformationView extends VBox {
     results
         .getChildren()
         .setAll(
-            Ui.body("Search by employee ID, name, date of birth or SSN to view your information."));
+            Ui.body(
+                "Search by employee ID, name, date of birth or SSN "
+                    + "to view your information."));
   }
 }

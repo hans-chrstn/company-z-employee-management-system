@@ -68,8 +68,8 @@ public final class ReportsView extends VBox {
 
   public ReportsView(List<EmployeeRow> employees, List<PayrollRow> payroll) {
 
-    this.employees = Objects.requireNonNull(employees);
-    this.payroll = Objects.requireNonNull(payroll);
+    this.employees = List.copyOf(Objects.requireNonNull(employees));
+    this.payroll = List.copyOf(Objects.requireNonNull(payroll));
 
     setSpacing(Theme.SPACE_6);
     setFillWidth(true);
@@ -86,10 +86,12 @@ public final class ReportsView extends VBox {
     configureListeners();
 
     updatePeriodControls();
+
     clearResults();
   }
 
   private void configureFilters() {
+
     reportType.getItems().setAll(ReportType.values());
     reportType.setValue(ReportType.PAY_BY_JOB_TITLE);
 
@@ -100,11 +102,13 @@ public final class ReportsView extends VBox {
 
           @Override
           public String toString(Month value) {
+
             return value == null ? "" : value.getDisplayName(TextStyle.FULL, Locale.US);
           }
 
           @Override
           public Month fromString(String value) {
+
             return Month.valueOf(value.toUpperCase(Locale.ROOT));
           }
         });
@@ -120,17 +124,22 @@ public final class ReportsView extends VBox {
     year.getValueFactory().setValue(latestMonth.getYear());
 
     year.setEditable(false);
+
+    explanation.setWrapText(true);
   }
 
   private VBox createFilterSection() {
+
     var typeField = new FormField("Report type", reportType);
 
     typeField.setPrefWidth(285);
 
     var monthField = new FormField("Month", month);
+
     monthField.setPrefWidth(145);
 
     var yearField = new FormField("Year", year);
+
     yearField.setPrefWidth(105);
 
     periodControls.getChildren().addAll(monthField, yearField);
@@ -151,10 +160,12 @@ public final class ReportsView extends VBox {
   }
 
   private void configureListeners() {
+
     reportType
         .valueProperty()
         .addListener((observable, previous, current) -> {
           updatePeriodControls();
+
           clearResults();
         });
 
@@ -164,6 +175,7 @@ public final class ReportsView extends VBox {
   }
 
   private void updatePeriodControls() {
+
     boolean monthly = reportType.getValue() != ReportType.EMPLOYEES_BY_JOB_TITLE;
 
     periodControls.setManaged(monthly);
@@ -171,11 +183,13 @@ public final class ReportsView extends VBox {
 
     explanation.setText(
         monthly
-            ? "Uses historical gross earnings recorded during the selected month."
+            ? "Uses historical gross earnings for the selected month, "
+                + "grouped by current employment assignments."
             : "Groups employees by their current job titles.");
   }
 
   private void generateReport() {
+
     switch (reportType.getValue()) {
       case PAY_BY_JOB_TITLE ->
           generatePayrollReport("Monthly pay by job title", "Job title", PayrollRow::jobTitle);
@@ -255,6 +269,7 @@ public final class ReportsView extends VBox {
   }
 
   private void generateEmployeeReport() {
+
     var groupedEmployees =
         employees.stream()
             .sorted(
@@ -278,6 +293,7 @@ public final class ReportsView extends VBox {
     table.getItems().setAll(groupedEmployees);
 
     for (var column : table.getColumns()) {
+
       column.setSortable(false);
     }
 
@@ -295,6 +311,7 @@ public final class ReportsView extends VBox {
   }
 
   private void clearResults() {
+
     results
         .getChildren()
         .setAll(

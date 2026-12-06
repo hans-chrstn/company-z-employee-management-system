@@ -17,6 +17,7 @@ import java.util.function.Consumer;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Control;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
@@ -43,8 +44,8 @@ public final class EmployeeFormView extends VBox {
   private final TextField ssn = new TextField();
 
   private final DatePicker hireDate = new DatePicker();
-  private final TextField division = new TextField();
-  private final TextField jobTitle = new TextField();
+  private final ComboBox<String> division = new ComboBox<>();
+  private final ComboBox<String> jobTitle = new ComboBox<>();
   private final TextField salary = new TextField();
 
   private final TextField email = new TextField();
@@ -70,6 +71,8 @@ public final class EmployeeFormView extends VBox {
   public EmployeeFormView(
       int employeeId,
       EmployeeRow existingEmployee,
+      List<String> divisions,
+      List<String> jobTitles,
       Consumer<EmployeeRow> onSave,
       Runnable onCancel) {
 
@@ -81,6 +84,9 @@ public final class EmployeeFormView extends VBox {
 
     setSpacing(Theme.SPACE_6);
     setFillWidth(true);
+
+    division.getItems().setAll(divisions);
+    jobTitle.getItems().setAll(jobTitles);
 
     configureFields();
 
@@ -113,12 +119,13 @@ public final class EmployeeFormView extends VBox {
   }
 
   private HBox createHeading(EmployeeRow employee) {
+
     var heading =
         new PageHeader(
             editing ? "Edit employee" : "Add employee",
             editing
                 ? employee.name() + " — Employee #" + employeeId
-                : "Employee #" + employeeId + " · ID assigned automatically");
+                : "Employee ID will be assigned automatically when saved.");
 
     heading.setMinWidth(0);
     HBox.setHgrow(heading, Priority.ALWAYS);
@@ -131,6 +138,7 @@ public final class EmployeeFormView extends VBox {
   }
 
   private void configureFields() {
+
     firstName.setPromptText("First name");
     lastName.setPromptText("Last name");
     ssn.setPromptText("XXX-XX-XXXX");
@@ -141,8 +149,12 @@ public final class EmployeeFormView extends VBox {
     hireDate.setEditable(false);
     hireDate.setPromptText("Select hire date");
 
-    division.setPromptText("Division");
-    jobTitle.setPromptText("Job title");
+    division.setPromptText("Select division");
+    jobTitle.setPromptText("Select job title");
+
+    division.setEditable(false);
+    jobTitle.setEditable(false);
+
     salary.setPromptText("50000.00");
 
     email.setPromptText("name@example.com");
@@ -157,6 +169,7 @@ public final class EmployeeFormView extends VBox {
   }
 
   private VBox createPersonalSection() {
+
     var grid = createGrid();
 
     addField(grid, "First name", firstName, 0, 0);
@@ -168,6 +181,7 @@ public final class EmployeeFormView extends VBox {
   }
 
   private VBox createEmploymentSection() {
+
     var grid = createGrid();
 
     addField(grid, "Division", division, 0, 0);
@@ -179,6 +193,7 @@ public final class EmployeeFormView extends VBox {
   }
 
   private VBox createContactSection() {
+
     var grid = createGrid();
 
     addField(grid, "Email address", email, 0, 0);
@@ -196,22 +211,24 @@ public final class EmployeeFormView extends VBox {
   }
 
   private VBox createEmergencySection() {
+
     var grid = createGrid();
 
     addField(grid, "Contact name", emergencyContactName, 0, 0);
-
     addField(grid, "Contact phone", emergencyContactPhone, 1, 0);
 
     return createSection("Emergency contact", grid);
   }
 
   private GridPane createGrid() {
+
     var grid = new GridPane();
 
     grid.setHgap(Theme.SPACE_5);
     grid.setVgap(Theme.SPACE_4);
 
     for (int index = 0; index < 2; index++) {
+
       var column = new ColumnConstraints();
 
       column.setPercentWidth(50);
@@ -243,6 +260,7 @@ public final class EmployeeFormView extends VBox {
   }
 
   private HBox createActions() {
+
     var spacer = new Region();
 
     HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -262,23 +280,32 @@ public final class EmployeeFormView extends VBox {
   }
 
   private void configureListeners() {
+
     fields.forEach((control, field) -> {
       if (control instanceof TextField input) {
+
         input.textProperty().addListener((observable, previous, current) -> onFieldChanged(field));
 
       } else if (control instanceof DatePicker input) {
+
+        input.valueProperty().addListener((observable, previous, current) -> onFieldChanged(field));
+
+      } else if (control instanceof ComboBox<?> input) {
+
         input.valueProperty().addListener((observable, previous, current) -> onFieldChanged(field));
       }
     });
   }
 
   private void onFieldChanged(FormField field) {
+
     field.clearError();
     clearFeedback();
     updateChangeStatus();
   }
 
   private List<Object> snapshot() {
+
     return fields.keySet().stream()
         .map(control -> {
           if (control instanceof TextField input) {
@@ -289,28 +316,38 @@ public final class EmployeeFormView extends VBox {
             return (Object) input.getValue();
           }
 
+          if (control instanceof ComboBox<?> input) {
+            return (Object) input.getValue();
+          }
+
           throw new IllegalStateException("Unsupported form control.");
         })
         .toList();
   }
 
   public boolean hasUnsavedChanges() {
+
     return !initialValues.equals(snapshot());
   }
 
   private void updateChangeStatus() {
+
     changeStatus.setText(hasUnsavedChanges() ? "Unsaved changes" : "");
   }
 
   private void populate(EmployeeRow employee) {
+
     firstName.setText(employee.firstName());
     lastName.setText(employee.lastName());
     dateOfBirth.setValue(employee.dateOfBirth());
     ssn.setText(employee.ssn());
 
     hireDate.setValue(employee.hireDate());
-    division.setText(employee.division());
-    jobTitle.setText(employee.jobTitle());
+
+    division.setValue(employee.division().isBlank() ? null : employee.division());
+
+    jobTitle.setValue(employee.jobTitle().isBlank() ? null : employee.jobTitle());
+
     salary.setText(employee.salary().toPlainString());
 
     email.setText(employee.email());
@@ -326,9 +363,11 @@ public final class EmployeeFormView extends VBox {
   }
 
   private void submit() {
+
     clearValidation();
 
     if (!validate()) {
+
       showError("Correct the highlighted fields before saving.");
 
       focusInvalidField();
@@ -357,14 +396,17 @@ public final class EmployeeFormView extends VBox {
             text(emergencyContactPhone));
 
     try {
+
       onSave.accept(employee);
 
     } catch (IllegalArgumentException exception) {
+
       showError(exception.getMessage());
     }
   }
 
   private boolean validate() {
+
     require(firstName, "First name");
     require(lastName, "Last name");
 
@@ -399,37 +441,43 @@ public final class EmployeeFormView extends VBox {
   }
 
   private void validateDates() {
+
     var birth = dateOfBirth.getValue();
     var hired = hireDate.getValue();
 
     if (birth == null) {
+
       invalidate(dateOfBirth, "Date of birth is required.");
 
     } else if (birth.isAfter(LocalDate.now())) {
+
       invalidate(dateOfBirth, "Date of birth cannot be in the future.");
     }
 
     if (hired == null) {
+
       invalidate(hireDate, "Hire date is required.");
 
     } else if (birth != null && hired.isBefore(birth)) {
+
       invalidate(hireDate, "Hire date cannot precede date of birth.");
     }
   }
 
   private void validateSsn() {
+
     if (!require(ssn, "SSN")) {
       return;
     }
 
-    var digits = text(ssn).replace("-", "");
+    if (!text(ssn).matches("\\d{9}|\\d{3}-\\d{2}-\\d{4}")) {
 
-    if (!digits.matches("\\d{9}")) {
       invalidate(ssn, "SSN must contain nine digits.");
     }
   }
 
   private void validateEmail() {
+
     if (!require(email, "Email address")) {
       return;
     }
@@ -447,6 +495,7 @@ public final class EmployeeFormView extends VBox {
     }
 
     var value = text(field);
+
     var digits = value.replaceAll("\\D", "");
 
     if (!value.matches("[+0-9().\\s-]+") || digits.length() < 7 || digits.length() > 15) {
@@ -456,21 +505,23 @@ public final class EmployeeFormView extends VBox {
   }
 
   private void validateSalary() {
+
     if (!require(salary, "Annual salary")) {
       return;
     }
 
     var value = text(salary);
 
-    if (!value.matches("\\d{1,12}(\\.\\d{1,2})?") || new BigDecimal(value).signum() <= 0) {
+    if (!value.matches("\\d{1,8}(\\.\\d{1,2})?") || new BigDecimal(value).signum() <= 0) {
 
-      invalidate(salary, "Enter a positive salary with up to two decimal places.");
+      invalidate(salary, "Enter a positive salary up to 99999999.99.");
     }
   }
 
   private boolean require(TextField field, String title) {
 
     if (text(field).isBlank()) {
+
       invalidate(field, title + " is required.");
 
       return false;
@@ -479,14 +530,33 @@ public final class EmployeeFormView extends VBox {
     return true;
   }
 
+  private boolean require(ComboBox<String> field, String title) {
+
+    if (field.getValue() == null || !field.getItems().contains(field.getValue())) {
+
+      invalidate(field, "Select an existing " + title.toLowerCase(Locale.ROOT) + ".");
+
+      return false;
+    }
+
+    return true;
+  }
+
   private String normalizeSsn(String value) {
+
     var digits = value.replace("-", "");
 
     return digits.substring(0, 3) + "-" + digits.substring(3, 5) + "-" + digits.substring(5);
   }
 
   private String text(TextField field) {
+
     return field.getText().strip();
+  }
+
+  private String text(ComboBox<String> field) {
+
+    return Objects.toString(field.getValue(), "").strip();
   }
 
   private void invalidate(Control control, String message) {
@@ -499,6 +569,7 @@ public final class EmployeeFormView extends VBox {
   }
 
   private void clearValidation() {
+
     firstInvalid = null;
 
     fields.values().forEach(FormField::clearError);
@@ -507,6 +578,7 @@ public final class EmployeeFormView extends VBox {
   }
 
   private void focusInvalidField() {
+
     var target = firstInvalid;
 
     if (target == null) {
@@ -516,15 +588,14 @@ public final class EmployeeFormView extends VBox {
     target.requestFocus();
 
     Platform.runLater(() -> {
-      if (target.getScene() == null) {
-        return;
+      if (target.getScene() != null) {
+        revealField(target);
       }
-
-      revealField(target);
     });
   }
 
   private void revealField(Control target) {
+
     Node ancestor = target.getParent();
 
     while (ancestor != null && !(ancestor instanceof ScrollPane)) {
@@ -560,12 +631,14 @@ public final class EmployeeFormView extends VBox {
   }
 
   private void showError(String message) {
+
     feedback.setText(message);
     feedback.setManaged(true);
     feedback.setVisible(true);
   }
 
   private void clearFeedback() {
+
     feedback.setText("");
     feedback.setManaged(false);
     feedback.setVisible(false);

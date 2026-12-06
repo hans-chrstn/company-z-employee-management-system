@@ -709,8 +709,7 @@ public final class Styles {
               -ems-border transparent;
       }
 
-      .table-view:focused
-      .table-row-cell:filled:focused {
+      .table-view:focused .table-row-cell:filled:focused {
           -fx-border-color: -ems-primary;
           -fx-border-width: 1px;
       }
@@ -725,9 +724,7 @@ public final class Styles {
           -fx-padding: 0 12px;
       }
 
-      .table-view
-      .table-row-cell:filled:selected
-      .table-cell {
+      .table-view .table-row-cell:filled:selected .table-cell {
           -fx-text-fill: -ems-primary;
       }
 

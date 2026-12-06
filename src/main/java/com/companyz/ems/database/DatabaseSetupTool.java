@@ -14,6 +14,7 @@ public final class DatabaseSetupTool {
       if (args.length == 0) {
 
         printUsage();
+
         return;
       }
 
@@ -73,27 +74,16 @@ public final class DatabaseSetupTool {
 
   private static void setup(String databaseName) throws SQLException, IOException {
 
-    String serverUrl = System.getenv("COMPANYZ_DB_SERVER_URL");
+    var configuration = DatabaseConfiguration.load();
 
-    if (serverUrl == null || serverUrl.isBlank()) {
-
-      serverUrl = "jdbc:mysql://localhost:3306/";
-    }
-
-    var database =
-        new Database(
-            serverUrl,
-            requireEnvironment("COMPANYZ_DB_USER"),
-            requireEnvironment("COMPANYZ_DB_PASSWORD"));
-
-    var initializer = new DatabaseInitializer(database);
+    var initializer = new DatabaseInitializer(configuration.setupDatabase());
 
     initializer.initialize(databaseName);
   }
 
   private static void validate() throws SQLException {
 
-    var database = Database.fromEnvironment();
+    var database = DatabaseConfiguration.load().runtimeDatabase();
 
     try (var connection = database.openConnection()) {
 
@@ -101,18 +91,6 @@ public final class DatabaseSetupTool {
 
       System.out.println("Database schema is valid: " + connection.getCatalog());
     }
-  }
-
-  private static String requireEnvironment(String name) {
-
-    var value = System.getenv(name);
-
-    if (value == null || value.isBlank()) {
-
-      throw new IllegalStateException("Missing environment variable: " + name);
-    }
-
-    return value;
   }
 
   private static void printUsage() {
@@ -126,12 +104,18 @@ public final class DatabaseSetupTool {
           setup <databaseName>
           validate
 
-        Environment variables:
+        Configuration:
 
-          COMPANYZ_DB_SERVER_URL
+          database.properties
+
+        Optional environment overrides:
+
           COMPANYZ_DB_URL
           COMPANYZ_DB_USER
           COMPANYZ_DB_PASSWORD
+          COMPANYZ_SETUP_USER
+          COMPANYZ_SETUP_PASSWORD
+          COMPANYZ_DB_AUTO_SETUP
         """);
   }
 }
