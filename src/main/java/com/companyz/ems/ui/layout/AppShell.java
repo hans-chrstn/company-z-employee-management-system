@@ -3,13 +3,17 @@ package com.companyz.ems.ui.layout;
 import com.companyz.ems.security.Role;
 import com.companyz.ems.ui.component.PageHeader;
 import com.companyz.ems.ui.mock.DemoEmployees;
+import com.companyz.ems.ui.mock.DemoPayroll;
 import com.companyz.ems.ui.model.EmployeeRow;
+import com.companyz.ems.ui.model.PayrollRow;
 import com.companyz.ems.ui.navigation.Route;
 import com.companyz.ems.ui.theme.Theme;
 import com.companyz.ems.ui.view.DashboardView;
 import com.companyz.ems.ui.view.EmployeeFormView;
 import com.companyz.ems.ui.view.EmployeeListView;
+import com.companyz.ems.ui.view.ReportsView;
 import com.companyz.ems.ui.view.SalaryManagementView;
+import java.util.List;
 import java.util.Objects;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -28,6 +32,8 @@ public final class AppShell extends BorderPane {
 
   private final ObservableList<EmployeeRow> employees;
 
+  private final List<PayrollRow> payroll;
+
   private final Role role;
   private final Header header;
   private final Sidebar sidebar;
@@ -43,6 +49,8 @@ public final class AppShell extends BorderPane {
         role == Role.HR_ADMIN
             ? FXCollections.observableArrayList(DemoEmployees.create())
             : FXCollections.observableArrayList();
+
+    payroll = role == Role.HR_ADMIN ? DemoPayroll.create() : List.of();
 
     nextEmployeeId = employees.stream().mapToInt(EmployeeRow::id).max().orElse(1000) + 1;
 
@@ -121,7 +129,9 @@ public final class AppShell extends BorderPane {
 
       case SALARY_MANAGEMENT -> new SalaryManagementView(employees);
 
-      case REPORTS, PERSONAL_INFORMATION, PAY_HISTORY, NEW_HIRES ->
+      case REPORTS -> new ReportsView(employees, payroll);
+
+      case PERSONAL_INFORMATION, PAY_HISTORY, NEW_HIRES ->
           new PageHeader(route.getTitle(), "This page is under development.");
     };
   }
