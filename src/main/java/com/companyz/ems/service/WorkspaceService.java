@@ -21,6 +21,10 @@ public interface WorkspaceService {
 
   List<NewHireRow> newHires();
 
+  List<String> divisions();
+
+  List<String> jobTitles();
+
   int nextEmployeeId();
 
   void addEmployee(EmployeeRow employee);
@@ -31,4 +35,6 @@ public interface WorkspaceService {
 
   void applySalaryIncreases(
       List<EmployeeRow> expectedEmployees, Map<Integer, BigDecimal> newSalaries);
+
+  void signOut();
 }
