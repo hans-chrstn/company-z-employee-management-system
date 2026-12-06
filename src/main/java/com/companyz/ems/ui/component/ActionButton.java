@@ -1,8 +1,17 @@
 package com.companyz.ems.ui.component;
 
+import com.companyz.ems.ui.animation.Motion;
 import com.companyz.ems.ui.theme.Theme;
+import java.util.Locale;
 import java.util.Objects;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.Timeline;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.control.Button;
+import javafx.scene.paint.Color;
+import javafx.util.Duration;
 
 public final class ActionButton extends Button {
 
@@ -12,9 +21,11 @@ public final class ActionButton extends Button {
     DANGER
   }
 
-  private record Appearance(String background, String foreground, String border) {}
-
   private final Variant variant;
+
+  private final ObjectProperty<Color> backgroundColor = new SimpleObjectProperty<>();
+
+  private Timeline colorAnimation;
 
   public ActionButton(String text, Variant variant, Runnable onAction) {
     super(Objects.requireNonNull(text));
@@ -23,93 +34,110 @@ public final class ActionButton extends Button {
 
     Objects.requireNonNull(onAction);
 
+    getStyleClass().add("action-button");
+
+    getStyleClass()
+        .add(
+            switch (variant) {
+              case PRIMARY -> "action-primary";
+              case SECONDARY -> "action-secondary";
+              case DANGER -> "action-danger";
+            });
+
     setMinHeight(Theme.CONTROL_HEIGHT);
     setMaxWidth(Double.MAX_VALUE);
 
     setWrapText(true);
     setFocusTraversable(true);
+    setMnemonicParsing(false);
 
     setOnAction(event -> onAction.run());
 
-    hoverProperty().addListener((observable, previous, current) -> updateStyle());
+    backgroundColor.addListener((observable, previous, current) -> {
+      if (current != null) {
+        applyBackground(current);
+      }
+    });
 
-    pressedProperty().addListener((observable, previous, current) -> updateStyle());
+    hoverProperty().addListener((observable, previous, current) -> updateAppearance(true));
 
-    focusedProperty().addListener((observable, previous, current) -> updateStyle());
+    pressedProperty().addListener((observable, previous, current) -> updateAppearance(true));
 
-    disabledProperty().addListener((observable, previous, current) -> updateStyle());
+    armedProperty().addListener((observable, previous, current) -> updateAppearance(true));
 
-    updateStyle();
+    disabledProperty().addListener((observable, previous, current) -> updateAppearance(false));
+
+    sceneProperty()
+        .addListener((observable, previous, current) -> {
+          if (current == null) {
+            updateAppearance(false);
+          }
+        });
+
+    updateAppearance(false);
   }
 
-  private Appearance resolveAppearance() {
+  private Color resolveBackground() {
     if (isDisabled()) {
-      return new Appearance(Theme.SURFACE_MUTED, Theme.TEXT_DISABLED, Theme.BORDER);
+      return Color.web(Theme.SURFACE_MUTED);
     }
 
-    return switch (variant) {
-      case PRIMARY -> resolvePrimary();
-      case SECONDARY -> resolveSecondary();
-      case DANGER -> resolveDanger();
-    };
+    boolean pressed = isPressed() || isArmed();
+
+    String color =
+        switch (variant) {
+          case PRIMARY ->
+              pressed ? Theme.PRIMARY_PRESSED : isHover() ? Theme.PRIMARY_HOVER : Theme.PRIMARY;
+
+          case SECONDARY ->
+              pressed ? Theme.SURFACE_PRESSED : isHover() ? Theme.SURFACE_HOVER : Theme.SURFACE;
+
+          case DANGER ->
+              pressed ? Theme.ERROR_PRESSED : isHover() ? Theme.ERROR_SUBTLE : Theme.SURFACE;
+        };
+
+    return Color.web(color);
   }
 
-  private Appearance resolvePrimary() {
-    var background =
-        isPressed() ? Theme.PRIMARY_PRESSED : isHover() ? Theme.PRIMARY_HOVER : Theme.PRIMARY;
+  private void updateAppearance(boolean animated) {
+    Color target = resolveBackground();
 
-    return new Appearance(background, Theme.TEXT_ON_PRIMARY, background);
+    Color current = backgroundColor.get();
+
+    Motion.stop(colorAnimation);
+
+    colorAnimation = null;
+
+    if (current == null || !animated || Motion.isReducedMotion() || getScene() == null) {
+      backgroundColor.set(target);
+      return;
+    }
+
+    backgroundColor.set(current);
+
+    if (current.equals(target)) {
+      return;
+    }
+
+    Duration duration = isPressed() || isArmed() ? Motion.PRESS : Motion.HOVER;
+
+    colorAnimation =
+        new Timeline(
+            new KeyFrame(Duration.ZERO, new KeyValue(backgroundColor, current)),
+            new KeyFrame(duration, new KeyValue(backgroundColor, target, Motion.EASE_OUT)));
+
+    colorAnimation.play();
   }
 
-  private Appearance resolveSecondary() {
-    var background =
-        isPressed() ? Theme.SURFACE_PRESSED : isHover() ? Theme.SURFACE_HOVER : Theme.SURFACE;
+  private void applyBackground(Color color) {
+    String hex =
+        String.format(
+            Locale.ROOT,
+            "#%02x%02x%02x",
+            (int) Math.round(color.getRed() * 255),
+            (int) Math.round(color.getGreen() * 255),
+            (int) Math.round(color.getBlue() * 255));
 
-    return new Appearance(background, Theme.TEXT_PRIMARY, Theme.BORDER_STRONG);
-  }
-
-  private Appearance resolveDanger() {
-    var background =
-        isPressed() ? Theme.ERROR_PRESSED : isHover() ? Theme.ERROR_SUBTLE : Theme.SURFACE;
-
-    return new Appearance(background, Theme.ERROR, Theme.ERROR_BORDER);
-  }
-
-  private void updateStyle() {
-    var appearance = resolveAppearance();
-
-    var border = isFocused() && !isDisabled() ? Theme.FOCUS : appearance.border();
-
-    var cursor = isDisabled() ? "default" : "hand";
-
-    setStyle(
-        """
-        -fx-background-color: %s;
-        -fx-text-fill: %s;
-
-        -fx-background-radius: %dpx;
-        -fx-background-insets: 0;
-
-        -fx-border-color: %s;
-        -fx-border-radius: %dpx;
-        -fx-border-width: 2px;
-
-        -fx-font-size: %dpx;
-        -fx-font-weight: bold;
-
-        -fx-padding: %dpx %dpx;
-        -fx-opacity: 1;
-        -fx-cursor: %s;
-        """
-            .formatted(
-                appearance.background(),
-                appearance.foreground(),
-                Theme.RADIUS_MEDIUM,
-                border,
-                Theme.RADIUS_MEDIUM,
-                Theme.FONT_LABEL,
-                Theme.SPACE_2,
-                Theme.SPACE_4,
-                cursor));
+    setStyle("-fx-background-color: " + hex + ";");
   }
 }

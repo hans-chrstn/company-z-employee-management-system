@@ -12,12 +12,12 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javafx.animation.Timeline;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
@@ -35,7 +35,6 @@ public final class Sidebar extends VBox {
   private static final double ROW_GAP = 4;
 
   private final UserSession session;
-
   private final Consumer<Route> onNavigate;
   private final Runnable onSignOut;
 
@@ -120,24 +119,9 @@ public final class Sidebar extends VBox {
         """
             .formatted(Theme.PRIMARY, Theme.TEXT_ON_PRIMARY));
 
-    var name = new Label("Company Z");
+    var name = createLabel("Company Z", 16, Theme.TEXT_PRIMARY, true);
 
-    name.setStyle(
-        """
-        -fx-font-size: 16px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
-
-    var description = new Label("Employee management");
-
-    description.setStyle(
-        """
-        -fx-font-size: 11px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
+    var description = createLabel("Employee management", 11, Theme.TEXT_SECONDARY, false);
 
     var identity = new VBox(Theme.SPACE_1, name, description);
 
@@ -157,21 +141,13 @@ public final class Sidebar extends VBox {
 
     for (var route : routes) {
       var button =
-          createNavigationButton(route.getTitle(), iconFor(route), () -> onNavigate.accept(route));
+          createNavigationButton(
+              route.getTitle(),
+              iconFor(route),
+              () -> onNavigate.accept(route),
+              () -> route == activePage);
 
       navigationButtons.put(route, button);
-
-      button
-          .hoverProperty()
-          .addListener((observable, previous, current) -> updateNavigationStyle(route, button));
-
-      button
-          .pressedProperty()
-          .addListener((observable, previous, current) -> updateNavigationStyle(route, button));
-
-      button
-          .focusedProperty()
-          .addListener((observable, previous, current) -> updateNavigationStyle(route, button));
 
       buttons.getChildren().add(button);
     }
@@ -214,7 +190,8 @@ public final class Sidebar extends VBox {
             .formatted(Theme.PRIMARY_SUBTLE, Theme.RADIUS_MEDIUM));
   }
 
-  private Button createNavigationButton(String title, Icon icon, Runnable action) {
+  private Button createNavigationButton(
+      String title, Icon icon, Runnable action, BooleanSupplier selected) {
     var button = new Button(title);
 
     button.setGraphic(new IconView(icon, Theme.TEXT_SECONDARY));
@@ -235,6 +212,18 @@ public final class Sidebar extends VBox {
     button.setFocusTraversable(true);
 
     button.setOnAction(event -> action.run());
+
+    Runnable refresh = () -> applyButtonStyle(button, selected.getAsBoolean());
+
+    button.hoverProperty().addListener((observable, previous, current) -> refresh.run());
+
+    button.pressedProperty().addListener((observable, previous, current) -> refresh.run());
+
+    button.armedProperty().addListener((observable, previous, current) -> refresh.run());
+
+    button.focusedProperty().addListener((observable, previous, current) -> refresh.run());
+
+    refresh.run();
 
     return button;
   }
@@ -288,22 +277,21 @@ public final class Sidebar extends VBox {
   }
 
   private void refreshNavigationStyles() {
-    navigationButtons.forEach(this::updateNavigationStyle);
-  }
+    navigationButtons.forEach((route, button) -> {
+      boolean active = route == activePage;
 
-  private void updateNavigationStyle(Route route, Button button) {
-    boolean active = route == activePage;
+      applyButtonStyle(button, active);
 
-    applyButtonStyle(button, active);
-
-    button.setAccessibleHelp(active ? "Current page" : "");
+      button.setAccessibleHelp(active ? "Current page" : "");
+    });
   }
 
   private void applyButtonStyle(Button button, boolean active) {
     String background = "transparent";
 
-    if (button.isPressed()) {
+    if (button.isPressed() || button.isArmed()) {
       background = active ? Theme.PRIMARY_SUBTLE : Theme.SURFACE_PRESSED;
+
     } else if (!active && button.isHover()) {
       background = Theme.SURFACE_MUTED;
     }
@@ -320,6 +308,7 @@ public final class Sidebar extends VBox {
 
         -fx-border-color: %s;
         -fx-border-width: 1.5px;
+        -fx-border-insets: 0;
         -fx-border-radius: %dpx;
 
         -fx-text-fill: %s;
@@ -345,49 +334,9 @@ public final class Sidebar extends VBox {
   }
 
   private VBox createAccountSection() {
-    var reducedMotion = new CheckBox("Reduce motion");
+    var signOut = createNavigationButton("Sign out", Icon.LOG_OUT, onSignOut, () -> false);
 
-    reducedMotion.setSelected(Motion.isReducedMotion());
-
-    reducedMotion.setStyle(
-        """
-        -fx-font-size: %dpx;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.FONT_CAPTION, Theme.TEXT_SECONDARY));
-
-    reducedMotion
-        .selectedProperty()
-        .addListener((observable, previous, current) -> {
-          Motion.setReducedMotion(current);
-
-          if (current) {
-            moveIndicator(false);
-          }
-        });
-
-    var motionSetting = new HBox(reducedMotion);
-
-    motionSetting.setPadding(
-        new Insets(Theme.SPACE_1, Theme.SPACE_2, Theme.SPACE_1, Theme.SPACE_2));
-
-    var signOut = createNavigationButton("Sign out", Icon.LOG_OUT, onSignOut);
-
-    signOut
-        .hoverProperty()
-        .addListener((observable, previous, current) -> applyButtonStyle(signOut, false));
-
-    signOut
-        .pressedProperty()
-        .addListener((observable, previous, current) -> applyButtonStyle(signOut, false));
-
-    signOut
-        .focusedProperty()
-        .addListener((observable, previous, current) -> applyButtonStyle(signOut, false));
-
-    applyButtonStyle(signOut, false);
-
-    return new VBox(Theme.SPACE_2, createAccountIdentity(), motionSetting, signOut);
+    return new VBox(Theme.SPACE_2, createAccountIdentity(), signOut);
   }
 
   private HBox createAccountIdentity() {
@@ -411,24 +360,14 @@ public final class Sidebar extends VBox {
         """
             .formatted(Theme.SURFACE_PRESSED, Theme.TEXT_SECONDARY));
 
-    var username = new Label(session.username());
+    var username = createLabel(session.username(), Theme.FONT_LABEL, Theme.TEXT_PRIMARY, true);
 
-    username.setStyle(
-        """
-        -fx-font-size: %dpx;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.FONT_LABEL, Theme.TEXT_PRIMARY));
-
-    var role = new Label(admin ? "HR administrator" : "General employee");
-
-    role.setStyle(
-        """
-        -fx-font-size: %dpx;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.FONT_CAPTION, Theme.TEXT_SECONDARY));
+    var role =
+        createLabel(
+            admin ? "HR administrator" : "General employee",
+            Theme.FONT_CAPTION,
+            Theme.TEXT_SECONDARY,
+            false);
 
     var identity = new VBox(Theme.SPACE_1, username, role);
 
@@ -436,9 +375,23 @@ public final class Sidebar extends VBox {
 
     account.setAlignment(Pos.CENTER_LEFT);
 
-    account.setPadding(new Insets(Theme.SPACE_2, Theme.SPACE_2, Theme.SPACE_2, Theme.SPACE_2));
+    account.setPadding(new Insets(Theme.SPACE_2));
 
     return account;
+  }
+
+  private Label createLabel(String text, int size, String color, boolean bold) {
+    var label = new Label(text);
+
+    label.setStyle(
+        """
+        -fx-font-size: %dpx;
+        -fx-text-fill: %s;
+        -fx-font-weight: %s;
+        """
+            .formatted(size, color, bold ? "bold" : "normal"));
+
+    return label;
   }
 
   private Region createDivider() {
