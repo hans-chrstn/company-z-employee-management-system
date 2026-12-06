@@ -10,9 +10,14 @@ import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.geometry.Insets;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 
 public final class Ui {
 
@@ -74,6 +79,30 @@ public final class Ui {
     return column;
   }
 
+  public static <R> TableColumn<R, BigDecimal> moneyColumn(
+      String title, Function<R, BigDecimal> value, double width) {
+
+    var column = Ui.column(title, value, width);
+
+    column.setCellFactory(ignored ->
+        new TableCell<R, BigDecimal>() {
+
+          {
+            setStyle("-fx-alignment: center-right;");
+          }
+
+          @Override
+          protected void updateItem(BigDecimal amount, boolean empty) {
+
+            super.updateItem(amount, empty);
+
+            setText(empty || amount == null ? null : Ui.money(amount));
+          }
+        });
+
+    return column;
+  }
+
   public static <T> void configureTable(TableView<T> table, String emptyMessage) {
 
     table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
@@ -88,8 +117,48 @@ public final class Ui {
     table.setFocusTraversable(true);
   }
 
-  public static void configureDialog(DialogPane pane) {
+  public static <T> void fitTable(TableView<T> table, int minimumRows, int maximumRows) {
 
+    if (minimumRows < 1 || maximumRows < minimumRows) {
+      throw new IllegalArgumentException("Invalid table row limits.");
+    }
+
+    int visibleRows = Math.max(minimumRows, Math.min(maximumRows, table.getItems().size()));
+
+    double height = 44.0 + visibleRows * Theme.TABLE_ROW_HEIGHT;
+
+    table.setMinHeight(height);
+    table.setPrefHeight(height);
+  }
+
+  public static GridPane detailGrid() {
+    var grid = new GridPane();
+
+    grid.setHgap(Theme.SPACE_6);
+    grid.setVgap(Theme.SPACE_5);
+
+    for (int index = 0; index < 2; index++) {
+      var column = new ColumnConstraints();
+
+      column.setPercentWidth(50);
+      column.setHgrow(Priority.ALWAYS);
+
+      grid.getColumnConstraints().add(column);
+    }
+
+    return grid;
+  }
+
+  public static void addDetail(GridPane grid, String title, String value, int column, int row) {
+
+    var detail =
+        new VBox(
+            Theme.SPACE_1, caption(title), label(value, Theme.FONT_BODY, Theme.TEXT_PRIMARY, true));
+
+    grid.add(detail, column, row);
+  }
+
+  public static void configureDialog(DialogPane pane) {
     if (!pane.getStylesheets().contains(Styles.stylesheet())) {
       pane.getStylesheets().add(Styles.stylesheet());
     }

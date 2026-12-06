@@ -1,20 +1,19 @@
 package com.companyz.ems.ui.view;
 
 import com.companyz.ems.ui.component.ActionButton;
+import com.companyz.ems.ui.component.FormField;
 import com.companyz.ems.ui.component.PageHeader;
+import com.companyz.ems.ui.component.Ui;
 import com.companyz.ems.ui.model.EmployeeRow;
 import com.companyz.ems.ui.theme.Theme;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -47,11 +46,14 @@ public final class PersonalInformationView extends VBox {
 
   private final TextField searchField = new TextField();
 
-  private final Label feedback = new Label();
+  private final FormField queryField = new FormField("Search value", searchField);
 
-  private final VBox results = new VBox(20);
+  private final Label feedback = Ui.body("");
+
+  private final VBox results = new VBox(Theme.SPACE_6);
 
   public PersonalInformationView(int authenticatedEmployeeId, Optional<EmployeeRow> ownEmployee) {
+
     if (authenticatedEmployeeId <= 0) {
       throw new IllegalArgumentException("Invalid authenticated employee ID.");
     }
@@ -61,33 +63,71 @@ public final class PersonalInformationView extends VBox {
     this.ownEmployee = Objects.requireNonNull(ownEmployee);
 
     if (ownEmployee.isPresent() && ownEmployee.get().id() != authenticatedEmployeeId) {
+
       throw new IllegalArgumentException("Employee record does not belong to this session.");
     }
 
-    setSpacing(24);
+    setSpacing(Theme.SPACE_6);
     setFillWidth(true);
 
-    configureFeedback();
+    configureSearch();
 
     getChildren()
         .addAll(
             new PageHeader("Personal information", "Search and view your own employee record."),
             createSearchSection(),
+            Ui.divider(),
             results);
 
+    configureListeners();
     clearResults();
   }
 
-  private VBox createSearchSection() {
-    var section = createSurface();
-
+  private void configureSearch() {
     criterion.getItems().setAll(SearchCriterion.values());
 
     criterion.setValue(SearchCriterion.EMPLOYEE_ID);
 
-    criterion.setPrefWidth(160);
-    criterion.setPrefHeight(42);
+    criterion.setPrefWidth(155);
 
+    searchField.setOnAction(event -> search());
+
+    queryField.setMinWidth(100);
+    queryField.setPrefWidth(220);
+
+    updateSearchPrompt();
+  }
+
+  private VBox createSearchSection() {
+    var criterionField = new FormField("Search by", criterion);
+
+    criterionField.setPrefWidth(155);
+
+    HBox.setHgrow(queryField, Priority.ALWAYS);
+
+    var search = new ActionButton("Search", ActionButton.Variant.PRIMARY, this::search);
+
+    var clear = new ActionButton("Clear", ActionButton.Variant.SECONDARY, this::reset);
+
+    var buttons = new HBox(Theme.SPACE_2, search, clear);
+
+    buttons.setAlignment(Pos.CENTER_LEFT);
+
+    var buttonGroup =
+        new VBox(Theme.SPACE_2, Ui.label("", Theme.FONT_LABEL, Theme.TEXT_PRIMARY, true), buttons);
+
+    var controls = new HBox(Theme.SPACE_3, criterionField, queryField, buttonGroup);
+
+    controls.setAlignment(Pos.TOP_LEFT);
+
+    return new VBox(
+        Theme.SPACE_3,
+        controls,
+        Ui.caption("You can only access your own employee record."),
+        feedback);
+  }
+
+  private void configureListeners() {
     criterion
         .valueProperty()
         .addListener((observable, previous, current) -> {
@@ -96,43 +136,7 @@ public final class PersonalInformationView extends VBox {
           clearResults();
         });
 
-    searchField.setPrefHeight(42);
-
-    searchField.setOnAction(event -> search());
-
     searchField.textProperty().addListener((observable, previous, current) -> clearResults());
-
-    updateSearchPrompt();
-
-    HBox.setHgrow(searchField, Priority.ALWAYS);
-
-    var search = new ActionButton("Search", ActionButton.Variant.PRIMARY, this::search);
-
-    var clear = new ActionButton("Clear", ActionButton.Variant.SECONDARY, this::reset);
-
-    var controls = new HBox(12, criterion, searchField, search, clear);
-
-    controls.setAlignment(Pos.CENTER_LEFT);
-
-    var notice =
-        new Label(
-            "You may only access information associated "
-                + "with your signed-in employee account.");
-
-    notice.setWrapText(true);
-
-    notice.setStyle(
-        """
-        -fx-font-size: 12px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
-
-    section
-        .getChildren()
-        .addAll(createSectionTitle("Personal record lookup"), controls, notice, feedback);
-
-    return section;
   }
 
   private void updateSearchPrompt() {
@@ -154,22 +158,31 @@ public final class PersonalInformationView extends VBox {
     var query = searchField.getText().strip();
 
     if (query.isEmpty()) {
-      showFeedback("Enter a search value.", true);
-
+      showInvalid("Enter a search value.");
       return;
     }
 
     try {
       switch (criterion.getValue()) {
         case EMPLOYEE_ID -> searchById(query);
-        case NAME -> searchByName(query);
-        case DATE_OF_BIRTH -> searchByDateOfBirth(query);
+
+        case NAME ->
+            displayResult(ownEmployee.filter(employee -> employee.name().equalsIgnoreCase(query)));
+
+        case DATE_OF_BIRTH -> {
+          var birthDate = LocalDate.parse(query);
+
+          displayResult(ownEmployee.filter(employee -> employee.dateOfBirth().equals(birthDate)));
+        }
+
         case SSN -> searchBySsn(query);
       }
+
     } catch (NumberFormatException exception) {
-      showFeedback("Employee ID must be a valid integer.", true);
+      showInvalid("Employee ID must be a valid integer.");
+
     } catch (DateTimeParseException exception) {
-      showFeedback("Use a valid date in YYYY-MM-DD format.", true);
+      showInvalid("Use a valid date in YYYY-MM-DD format.");
     }
   }
 
@@ -177,178 +190,129 @@ public final class PersonalInformationView extends VBox {
     int id = Integer.parseInt(query);
 
     if (id <= 0) {
-      showFeedback("Employee ID must be positive.", true);
-
+      showInvalid("Employee ID must be positive.");
       return;
     }
 
     if (id != authenticatedEmployeeId) {
-      showFeedback("Access denied. You may only view your own record.", true);
+      showFeedback("Access denied. You may only view your own record.", Theme.ERROR);
 
       return;
     }
 
-    if (ownEmployee.isEmpty()) {
-      showNotFound();
-      return;
-    }
-
-    displayEmployee(ownEmployee.get());
-  }
-
-  private void searchByName(String query) {
-    var normalized = query.toLowerCase(Locale.ROOT);
-
-    var result =
-        ownEmployee.filter(employee -> employee.name().toLowerCase(Locale.ROOT).equals(normalized));
-
-    displayResult(result);
-  }
-
-  private void searchByDateOfBirth(String query) {
-    var date = LocalDate.parse(query);
-
-    var result = ownEmployee.filter(employee -> employee.dateOfBirth().equals(date));
-
-    displayResult(result);
+    displayResult(ownEmployee);
   }
 
   private void searchBySsn(String query) {
     var normalized = query.replace("-", "");
 
     if (!normalized.matches("\\d{9}")) {
-      showFeedback("Enter a nine-digit SSN.", true);
-
+      showInvalid("Enter a nine-digit SSN.");
       return;
     }
 
     var result = ownEmployee.filter(employee -> employee.ssn().replace("-", "").equals(normalized));
 
+    searchField.clear();
+
     displayResult(result);
   }
 
   private void displayResult(Optional<EmployeeRow> employee) {
-    if (employee.isPresent()) {
-      displayEmployee(employee.get());
-    } else {
-      showNotFound();
-    }
-  }
 
-  private void showNotFound() {
-    showFeedback("No matching personal employee record was found.", false);
+    if (employee.isEmpty()) {
+      showFeedback("No matching personal employee record was found.", Theme.TEXT_SECONDARY);
+
+      return;
+    }
+
+    displayEmployee(employee.get());
   }
 
   private void displayEmployee(EmployeeRow employee) {
-    var personal = createGrid();
+    if (employee.id() != authenticatedEmployeeId) {
+      throw new IllegalArgumentException("Access denied.");
+    }
 
-    addDetail(personal, "Employee ID", Integer.toString(employee.id()), 0, 0);
+    var personal = Ui.detailGrid();
 
-    addDetail(personal, "Full name", employee.name(), 1, 0);
+    Ui.addDetail(personal, "Employee ID", Integer.toString(employee.id()), 0, 0);
 
-    addDetail(personal, "Date of birth", employee.dateOfBirth().toString(), 0, 1);
+    Ui.addDetail(personal, "Full name", employee.name(), 1, 0);
 
-    addDetail(personal, "Social Security number", employee.maskedSsn(), 1, 1);
+    Ui.addDetail(personal, "Date of birth", employee.dateOfBirth().toString(), 0, 1);
 
-    var employment = createGrid();
+    Ui.addDetail(personal, "Social Security number", employee.maskedSsn(), 1, 1);
 
-    addDetail(employment, "Division", employee.division(), 0, 0);
+    var employment = Ui.detailGrid();
 
-    addDetail(employment, "Job title", employee.jobTitle(), 1, 0);
+    Ui.addDetail(employment, "Division", employee.division(), 0, 0);
 
-    addDetail(employment, "Hire date", employee.hireDate().toString(), 0, 1);
+    Ui.addDetail(employment, "Job title", employee.jobTitle(), 1, 0);
 
-    var contact = createGrid();
+    Ui.addDetail(employment, "Hire date", employee.hireDate().toString(), 0, 1);
 
-    addDetail(contact, "Email address", employee.email(), 0, 0);
+    var contact = Ui.detailGrid();
 
-    addDetail(contact, "Mobile / phone", employee.phone(), 1, 0);
+    Ui.addDetail(contact, "Email address", employee.email(), 0, 0);
 
-    addDetail(contact, "Street address", employee.street(), 0, 1);
+    Ui.addDetail(contact, "Phone number", employee.phone(), 1, 0);
 
-    addDetail(contact, "City", employee.city(), 1, 1);
+    Ui.addDetail(contact, "Street address", employee.street(), 0, 1);
 
-    addDetail(contact, "State", employee.state(), 0, 2);
+    Ui.addDetail(contact, "City", employee.city(), 1, 1);
 
-    addDetail(contact, "ZIP code", employee.zip(), 1, 2);
+    Ui.addDetail(contact, "State", employee.state(), 0, 2);
 
-    var emergency = createGrid();
+    Ui.addDetail(contact, "ZIP code", employee.zip(), 1, 2);
 
-    addDetail(emergency, "Emergency contact name", employee.emergencyContactName(), 0, 0);
+    var emergency = Ui.detailGrid();
 
-    addDetail(emergency, "Emergency contact phone", employee.emergencyContactPhone(), 1, 0);
+    Ui.addDetail(emergency, "Emergency contact name", employee.emergencyContactName(), 0, 0);
 
-    var profile = createSurface();
-
-    profile
-        .getChildren()
-        .addAll(
-            new PageHeader(employee.name(), employee.jobTitle() + " · " + employee.division()),
-            new Label("Read-only employee record"));
+    Ui.addDetail(emergency, "Emergency contact phone", employee.emergencyContactPhone(), 1, 0);
 
     results
         .getChildren()
         .setAll(
-            profile,
-            createSection("Personal details", personal),
-            createSection("Employment information", employment),
-            createSection("Contact and address", contact),
-            createSection("Emergency contact", emergency));
+            new PageHeader(employee.name(), employee.jobTitle() + " · " + employee.division()),
+            Ui.caption("Read-only employee record"),
+            Ui.divider(),
+            section("Personal details", personal),
+            Ui.divider(),
+            section("Employment information", employment),
+            Ui.divider(),
+            section("Contact and address", contact),
+            Ui.divider(),
+            section("Emergency contact", emergency));
 
-    showFeedback("Your employee record was found.", false);
-  }
-
-  private GridPane createGrid() {
-    var grid = new GridPane();
-
-    grid.setHgap(24);
-    grid.setVgap(24);
-
-    for (int index = 0; index < 2; index++) {
-      var column = new ColumnConstraints();
-
-      column.setPercentWidth(50);
-      column.setHgrow(Priority.ALWAYS);
-
-      grid.getColumnConstraints().add(column);
+    if (criterion.getValue() == SearchCriterion.SSN) {
+      searchField.deselect();
     }
-
-    return grid;
   }
 
-  private void addDetail(GridPane grid, String title, String value, int column, int row) {
-    var titleLabel = new Label(title);
-
-    titleLabel.setStyle(
-        """
-        -fx-font-size: 12px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
-
-    var valueLabel = new Label(value);
-
-    valueLabel.setWrapText(true);
-
-    valueLabel.setStyle(
-        """
-        -fx-font-size: 15px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
-
-    var detail = new VBox(6, titleLabel, valueLabel);
-
-    grid.add(detail, column, row);
+  private VBox section(String title, GridPane grid) {
+    return new VBox(Theme.SPACE_4, Ui.sectionTitle(title), grid);
   }
 
-  private VBox createSection(String title, GridPane content) {
-    var section = createSurface();
+  private void showInvalid(String message) {
+    queryField.setError(message);
+    searchField.requestFocus();
+  }
 
-    section.getChildren().addAll(createSectionTitle(title), content);
+  private void showFeedback(String message, String color) {
 
-    return section;
+    feedback.setText(message);
+
+    feedback.setStyle(
+        """
+        -fx-font-size: %dpx;
+        -fx-text-fill: %s;
+        """
+            .formatted(Theme.FONT_LABEL, color));
+
+    feedback.setManaged(true);
+    feedback.setVisible(true);
   }
 
   private void reset() {
@@ -357,78 +321,15 @@ public final class PersonalInformationView extends VBox {
   }
 
   private void clearResults() {
+    queryField.clearError();
+
+    feedback.setText("");
     feedback.setVisible(false);
     feedback.setManaged(false);
 
-    var placeholder = createSurface();
-
-    var label =
-        new Label(
-            "Search using your employee ID, name, "
-                + "date of birth or SSN to view your information.");
-
-    label.setWrapText(true);
-
-    label.setStyle(
-        """
-        -fx-font-size: 14px;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_SECONDARY));
-
-    placeholder.getChildren().add(label);
-
-    results.getChildren().setAll(placeholder);
-  }
-
-  private void configureFeedback() {
-    feedback.setWrapText(true);
-    feedback.setVisible(false);
-    feedback.setManaged(false);
-  }
-
-  private void showFeedback(String message, boolean error) {
-    feedback.setText(message);
-
-    feedback.setStyle(
-        """
-        -fx-font-size: 13px;
-        -fx-text-fill: %s;
-        """
-            .formatted(error ? Theme.ERROR : Theme.TEXT_SECONDARY));
-
-    feedback.setVisible(true);
-    feedback.setManaged(true);
-  }
-
-  private Label createSectionTitle(String title) {
-    var label = new Label(title);
-
-    label.setStyle(
-        """
-        -fx-font-size: 18px;
-        -fx-font-weight: bold;
-        -fx-text-fill: %s;
-        """
-            .formatted(Theme.TEXT_PRIMARY));
-
-    return label;
-  }
-
-  private VBox createSurface() {
-    var surface = new VBox(16);
-
-    surface.setPadding(new Insets(20));
-
-    surface.setStyle(
-        """
-        -fx-background-color: %s;
-        -fx-background-radius: 8px;
-        -fx-border-color: %s;
-        -fx-border-radius: 8px;
-        """
-            .formatted(Theme.SURFACE, Theme.BORDER));
-
-    return surface;
+    results
+        .getChildren()
+        .setAll(
+            Ui.body("Search by employee ID, name, date of birth or SSN to view your information."));
   }
 }
