@@ -1,7 +1,7 @@
 package com.companyz.ems.ui.layout;
 
 import com.companyz.ems.security.Role;
-import com.companyz.ems.ui.component.PageHeader;
+import com.companyz.ems.security.UserSession;
 import com.companyz.ems.ui.mock.DemoEmployees;
 import com.companyz.ems.ui.mock.DemoPayroll;
 import com.companyz.ems.ui.model.EmployeeRow;
@@ -13,10 +13,13 @@ import com.companyz.ems.ui.view.DashboardView;
 import com.companyz.ems.ui.view.EmployeeFormView;
 import com.companyz.ems.ui.view.EmployeeListView;
 import com.companyz.ems.ui.view.NewHiresView;
+import com.companyz.ems.ui.view.PayHistoryView;
+import com.companyz.ems.ui.view.PersonalInformationView;
 import com.companyz.ems.ui.view.ReportsView;
 import com.companyz.ems.ui.view.SalaryManagementView;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
@@ -36,23 +39,50 @@ public final class AppShell extends BorderPane {
 
   private final List<PayrollRow> payroll;
 
+  private final Optional<EmployeeRow> ownEmployee;
+
+  private final List<NewHireRow> publicNewHires;
+
+  private final UserSession session;
   private final Role role;
+
   private final Header header;
   private final Sidebar sidebar;
 
   private int nextEmployeeId;
 
-  public AppShell(Role role, Runnable onSignOut) {
-    this.role = Objects.requireNonNull(role);
+  public AppShell(UserSession session, Runnable onSignOut) {
+    this.session = Objects.requireNonNull(session);
+
+    this.role = session.role();
 
     Objects.requireNonNull(onSignOut);
 
-    employees =
-        role == Role.HR_ADMIN
-            ? FXCollections.observableArrayList(DemoEmployees.create())
-            : FXCollections.observableArrayList();
+    var demoEmployees = DemoEmployees.create();
+    var demoPayroll = DemoPayroll.create();
 
-    payroll = role == Role.HR_ADMIN ? DemoPayroll.create() : List.of();
+    if (session.isAdmin()) {
+      employees = FXCollections.observableArrayList(demoEmployees);
+
+      payroll = List.copyOf(demoPayroll);
+
+      ownEmployee = Optional.empty();
+
+    } else {
+      employees = FXCollections.observableArrayList();
+
+      ownEmployee =
+          demoEmployees.stream()
+              .filter(employee -> employee.id() == session.employeeId())
+              .findFirst();
+
+      payroll =
+          demoPayroll.stream()
+              .filter(statement -> statement.employeeId() == session.employeeId())
+              .toList();
+    }
+
+    publicNewHires = demoEmployees.stream().map(NewHireRow::fromEmployee).toList();
 
     nextEmployeeId = employees.stream().mapToInt(EmployeeRow::id).max().orElse(1000) + 1;
 
@@ -135,15 +165,18 @@ public final class AppShell extends BorderPane {
 
       case NEW_HIRES -> new NewHiresView(createNewHireRows());
 
-      case PERSONAL_INFORMATION, PAY_HISTORY ->
-          new PageHeader(route.getTitle(), "This page is under development.");
+      case PERSONAL_INFORMATION -> new PersonalInformationView(requireEmployeeId(), ownEmployee);
+
+      case PAY_HISTORY -> new PayHistoryView(requireEmployeeId(), payroll);
     };
   }
 
   private List<NewHireRow> createNewHireRows() {
-    List<EmployeeRow> source = role == Role.HR_ADMIN ? employees : DemoEmployees.create();
+    if (!session.isAdmin()) {
+      return publicNewHires;
+    }
 
-    return source.stream().map(NewHireRow::fromEmployee).toList();
+    return employees.stream().map(NewHireRow::fromEmployee).toList();
   }
 
   private void showEditEmployee(EmployeeRow employee) {
@@ -180,6 +213,7 @@ public final class AppShell extends BorderPane {
         employees.set(index, employee);
 
         showPage(Route.EMPLOYEES);
+
         return;
       }
     }
@@ -204,8 +238,16 @@ public final class AppShell extends BorderPane {
   }
 
   private void requireAdmin() {
-    if (role != Role.HR_ADMIN) {
+    if (!session.isAdmin()) {
       throw new IllegalArgumentException("HR administrator privileges are required.");
     }
+  }
+
+  private int requireEmployeeId() {
+    if (role != Role.EMPLOYEE || session.employeeId() == null) {
+      throw new IllegalArgumentException("An employee session is required.");
+    }
+
+    return session.employeeId();
   }
 }

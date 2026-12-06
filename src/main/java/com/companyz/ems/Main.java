@@ -1,6 +1,7 @@
 package com.companyz.ems;
 
 import com.companyz.ems.security.Role;
+import com.companyz.ems.security.UserSession;
 import com.companyz.ems.ui.layout.AppShell;
 import com.companyz.ems.ui.navigation.Navigator;
 import com.companyz.ems.ui.view.LoginView;
@@ -21,6 +22,7 @@ public final class Main extends Application {
     navigator = new Navigator(scene);
 
     stage.setTitle("Company Z - Employee Management System");
+
     stage.setMinWidth(960);
     stage.setMinHeight(600);
     stage.setScene(scene);
@@ -37,24 +39,38 @@ public final class Main extends Application {
   }
 
   private void signIn(String username, String password) {
-    if (!password.equals("demo")) {
+    // Temporary mock authentication.
+    // TODO: Replace with AuthenticationService.
+
+    if (!"demo".equals(password)) {
       loginView.showError("Invalid username or password.");
+
       return;
     }
 
-    switch (username) {
-      case "admin" -> showWorkspace(Role.HR_ADMIN);
+    var session =
+        switch (username) {
+          case "admin" -> new UserSession(username, Role.HR_ADMIN, null);
 
-      case "employee" -> showWorkspace(Role.EMPLOYEE);
+          case "employee" -> new UserSession(username, Role.EMPLOYEE, 1001);
 
-      default -> loginView.showError("Invalid username or password.");
+          default -> null;
+        };
+
+    if (session == null) {
+      loginView.showError("Invalid username or password.");
+
+      return;
     }
+
+    showWorkspace(session);
   }
 
-  private void showWorkspace(Role role) {
-    var shell = new AppShell(role, this::showLogin);
+  private void showWorkspace(UserSession session) {
+    var shell = new AppShell(session, this::showLogin);
 
     navigator.navigate(shell);
+
     loginView = null;
   }
 
