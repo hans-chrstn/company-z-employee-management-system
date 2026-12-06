@@ -7,6 +7,7 @@ import com.companyz.ems.ui.model.EmployeeRow;
 import com.companyz.ems.ui.navigation.Route;
 import com.companyz.ems.ui.theme.Theme;
 import com.companyz.ems.ui.view.DashboardView;
+import com.companyz.ems.ui.view.EmployeeFormView;
 import com.companyz.ems.ui.view.EmployeeListView;
 import java.util.Objects;
 import javafx.collections.FXCollections;
@@ -30,6 +31,8 @@ public final class AppShell extends BorderPane {
   private final Header header;
   private final Sidebar sidebar;
 
+  private int nextEmployeeId;
+
   public AppShell(Role role, Runnable onSignOut) {
     this.role = Objects.requireNonNull(role);
 
@@ -40,33 +43,13 @@ public final class AppShell extends BorderPane {
             ? FXCollections.observableArrayList(DemoEmployees.create())
             : FXCollections.observableArrayList();
 
+    nextEmployeeId = employees.stream().mapToInt(EmployeeRow::id).max().orElse(1000) + 1;
+
     header = new Header(role);
 
     sidebar = new Sidebar(role, this::showPage, onSignOut);
 
-    content.setPadding(new Insets(24));
-    content.setAlignment(Pos.TOP_LEFT);
-
-    content.setStyle(
-        """
-        -fx-background-color: %s;
-        """
-            .formatted(Theme.BACKGROUND));
-
-    scrollPane.setFitToWidth(true);
-    scrollPane.setFitToHeight(true);
-
-    scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-
-    scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-
-    scrollPane.setStyle(
-        """
-        -fx-background-color: transparent;
-        -fx-background: %s;
-        -fx-padding: 0;
-        """
-            .formatted(Theme.BACKGROUND));
+    configureContent();
 
     var workspace = new BorderPane();
 
@@ -79,6 +62,32 @@ public final class AppShell extends BorderPane {
     showPage(Route.DASHBOARD);
   }
 
+  private void configureContent() {
+    content.setPadding(new Insets(24));
+    content.setAlignment(Pos.TOP_LEFT);
+
+    content.setStyle(
+        """
+        -fx-background-color: %s;
+        """
+            .formatted(Theme.BACKGROUND));
+
+    scrollPane.setFitToWidth(true);
+    scrollPane.setFitToHeight(false);
+
+    scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+
+    scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+
+    scrollPane.setStyle(
+        """
+        -fx-background-color: transparent;
+        -fx-background: %s;
+        -fx-padding: 0;
+        """
+            .formatted(Theme.BACKGROUND));
+  }
+
   private void showPage(Route route) {
     Objects.requireNonNull(route);
 
@@ -86,8 +95,10 @@ public final class AppShell extends BorderPane {
       throw new IllegalArgumentException("Route is not accessible: " + route);
     }
 
-    var view = createView(route);
+    displayView(route, createView(route));
+  }
 
+  private void displayView(Route route, Node view) {
     header.setPageTitle(route);
     sidebar.setActivePage(route);
 
@@ -101,10 +112,77 @@ public final class AppShell extends BorderPane {
     return switch (route) {
       case DASHBOARD -> new DashboardView(role, this::showPage);
 
-      case EMPLOYEES -> new EmployeeListView(employees, this::showPage);
+      case EMPLOYEES -> new EmployeeListView(employees, this::showPage, this::showEditEmployee);
 
-      case ADD_EMPLOYEE, SALARY_MANAGEMENT, REPORTS, PERSONAL_INFORMATION, PAY_HISTORY, NEW_HIRES ->
+      case ADD_EMPLOYEE ->
+          new EmployeeFormView(
+              nextEmployeeId, null, this::addEmployee, () -> showPage(Route.EMPLOYEES));
+
+      case SALARY_MANAGEMENT, REPORTS, PERSONAL_INFORMATION, PAY_HISTORY, NEW_HIRES ->
           new PageHeader(route.getTitle(), "This page is under development.");
     };
+  }
+
+  private void showEditEmployee(EmployeeRow employee) {
+    requireAdmin();
+
+    var view =
+        new EmployeeFormView(
+            employee.id(), employee, this::updateEmployee, () -> showPage(Route.EMPLOYEES));
+
+    displayView(Route.EMPLOYEES, view);
+  }
+
+  private void addEmployee(EmployeeRow employee) {
+    requireAdmin();
+    validateUniqueEmployee(employee);
+
+    if (employee.id() != nextEmployeeId) {
+      throw new IllegalArgumentException("Invalid employee ID.");
+    }
+
+    employees.add(employee);
+
+    nextEmployeeId++;
+
+    showPage(Route.EMPLOYEES);
+  }
+
+  private void updateEmployee(EmployeeRow employee) {
+    requireAdmin();
+    validateUniqueEmployee(employee);
+
+    for (int index = 0; index < employees.size(); index++) {
+      if (employees.get(index).id() == employee.id()) {
+        employees.set(index, employee);
+
+        showPage(Route.EMPLOYEES);
+        return;
+      }
+    }
+
+    throw new IllegalArgumentException("Employee record was not found.");
+  }
+
+  private void validateUniqueEmployee(EmployeeRow employee) {
+    for (var existing : employees) {
+      if (existing.id() == employee.id()) {
+        continue;
+      }
+
+      if (existing.ssn().equals(employee.ssn())) {
+        throw new IllegalArgumentException("An employee with this SSN already exists.");
+      }
+
+      if (existing.email().equalsIgnoreCase(employee.email())) {
+        throw new IllegalArgumentException("An employee with this email already exists.");
+      }
+    }
+  }
+
+  private void requireAdmin() {
+    if (role != Role.HR_ADMIN) {
+      throw new IllegalArgumentException("HR administrator privileges are required.");
+    }
   }
 }
