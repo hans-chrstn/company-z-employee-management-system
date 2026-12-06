@@ -2,6 +2,7 @@ package com.companyz.ems.ui.layout;
 
 import com.companyz.ems.security.Role;
 import com.companyz.ems.security.UserSession;
+import com.companyz.ems.ui.component.ToastHost;
 import com.companyz.ems.ui.component.Ui;
 import com.companyz.ems.ui.mock.DemoEmployees;
 import com.companyz.ems.ui.mock.DemoPayroll;
@@ -40,6 +41,8 @@ public final class AppShell extends BorderPane {
   private final StackPane content = new StackPane();
 
   private final ScrollPane scrollPane = new ScrollPane(content);
+
+  private final ToastHost notifications = new ToastHost();
 
   private final ObservableList<EmployeeRow> employees;
 
@@ -100,6 +103,7 @@ public final class AppShell extends BorderPane {
             this::showPage,
             () -> {
               if (confirmLeave()) {
+                notifications.clear();
                 onSignOut.run();
               }
             });
@@ -113,8 +117,12 @@ public final class AppShell extends BorderPane {
     workspace.setTop(header);
     workspace.setCenter(scrollPane);
 
+    var workspaceLayer = new StackPane(workspace, notifications);
+
+    workspaceLayer.setMinSize(0, 0);
+
     setLeft(sidebar);
-    setCenter(workspace);
+    setCenter(workspaceLayer);
 
     showPage(Route.DASHBOARD);
   }
@@ -257,6 +265,7 @@ public final class AppShell extends BorderPane {
   }
 
   private void showEditEmployee(EmployeeRow employee) {
+
     requireAdmin();
 
     if (!confirmLeave()) {
@@ -283,18 +292,24 @@ public final class AppShell extends BorderPane {
     nextEmployeeId++;
 
     returnToEmployeesAfterSave();
+
+    notifications.showSuccess("Employee added", "The employee record was created.");
   }
 
   private void updateEmployee(EmployeeRow employee) {
+
     requireAdmin();
     validateUniqueEmployee(employee);
 
     for (int index = 0; index < employees.size(); index++) {
 
       if (employees.get(index).id() == employee.id()) {
+
         employees.set(index, employee);
 
         returnToEmployeesAfterSave();
+
+        notifications.showSuccess("Changes saved", "The employee record was updated.");
 
         return;
       }
@@ -308,8 +323,8 @@ public final class AppShell extends BorderPane {
   }
 
   private void validateUniqueEmployee(EmployeeRow employee) {
-    for (var existing : employees) {
 
+    for (var existing : employees) {
       if (existing.id() == employee.id()) {
         continue;
       }
@@ -319,6 +334,7 @@ public final class AppShell extends BorderPane {
       }
 
       if (existing.email().equalsIgnoreCase(employee.email())) {
+
         throw new IllegalArgumentException("An employee with this email already exists.");
       }
     }
