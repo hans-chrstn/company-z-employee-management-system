@@ -3,22 +3,65 @@
 [![Build and Test](https://github.com/hans-chrstn/company-z-employee-management-system/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/hans-chrstn/company-z-employee-management-system/actions/workflows/build.yml)
 ![Java](https://img.shields.io/badge/Java-21-orange)
 ![JavaFX](https://img.shields.io/badge/JavaFX-21-blue)
-![Maven](https://img.shields.io/badge/Maven-3.x-C71A36?logo=apachemaven)
-![MySQL](https://img.shields.io/badge/MySQL-Database-4479A1?logo=mysql&logoColor=white)
-![Nix](https://img.shields.io/badge/Nix-Flakes-5277C3?logo=nixos&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-8.x-4479A1)
 
-Employee Management System developed for CSc 3350:
-Software Development, Fall 2026.
+CSc 3350 — Software Development, Fall 2026.
 
-## Prerequisites
+## Requirements
 
-- Java 21
-- JavaFX 21
-- Apache Maven
-- MySQL
-- JDBC (MySQL Connector/J)
-- JUnit 5
+- Java 21 (JDK)
+- MySQL 8.0 or 8.4
 - Git
+- Internet connection for the first build
+
+Maven, JavaFX and JDBC dependencies are handled automatically.
+
+## Setup
+
+1. Clone the repository.
+2. Ensure MySQL is running.
+3. Copy `database.properties.example` to `database.properties`.
+4. Enter your MySQL credentials:
+
+```properties
+db.user=your_username
+db.password=your_password
+```
+
+Your MySQL user must have permission to create and modify the application database.
+
+The application automatically creates missing tables and databases
+and applies supported schema migrations.
+
+Default database: `employeeData_dev` on `localhost:3306`.
+
+## Run
+
+### Windows
+
+```powershell
+.\mvnw.cmd javafx:run
+```
+
+### Linux / macOS
+
+```bash
+./mvnw javafx:run
+```
+
+## Build and Test
+
+### Windows
+
+```powershell
+.\mvnw.cmd clean verify
+```
+
+### Linux / macOS
+
+```bash
+./mvnw clean verify
+```
 
 ## Contributors
 
@@ -27,29 +70,3 @@ Software Development, Fall 2026.
 - Shermara McKie
 - Akinjuwon Akinbami
 - Salem Marye
-
-## Build and Run
-
-### Linux / macOS
-
-```bash
-./mvnw clean verify
-COMPANYZ_DEMO=true ./mvnw javafx:run
-```
-
-### Windows
-
-Yall can add how to here.
-
-### Demo Accounts
-
-| Username | Password | Role             |
-| -------- | -------- | ---------------- |
-| admin    | demo     | HR Administrator |
-| employee | demo     | Employee         |
-
-## Course Information
-
-- Course: CSc 3350 — Software Development
-- Semester: Fall 2026
-- Project: Company Z Employee Management System

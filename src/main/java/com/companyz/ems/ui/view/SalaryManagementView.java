@@ -1,5 +1,6 @@
 package com.companyz.ems.ui.view;
 
+import com.companyz.ems.service.EmployeeValidator;
 import com.companyz.ems.ui.component.ActionButton;
 import com.companyz.ems.ui.component.FormField;
 import com.companyz.ems.ui.component.PageHeader;
@@ -61,9 +62,7 @@ public final class SalaryManagementView extends VBox {
   private final ComboBox<AdjustmentMode> mode = new ComboBox<>();
 
   private final TextField minimumSalary = new TextField();
-
   private final TextField maximumSalary = new TextField();
-
   private final TextField percentage = new TextField();
 
   private final FormField minimumField = new FormField("Minimum salary ($)", minimumSalary);
@@ -75,9 +74,7 @@ public final class SalaryManagementView extends VBox {
   private final TableView<SalaryAdjustment> table = new TableView<>();
 
   private final Label explanation = Ui.caption("");
-
   private final Label affectedCount = Ui.caption("");
-
   private final Label feedback = Ui.body("");
 
   private final Label totalIncrease = Ui.label("$0.00", 28, Theme.TEXT_PRIMARY, true);
@@ -113,14 +110,14 @@ public final class SalaryManagementView extends VBox {
     configureListeners();
 
     updateAdjustmentMode();
+
     invalidatePreview();
   }
 
   private void configureInputs() {
+
     mode.getItems().setAll(AdjustmentMode.values());
-
     mode.setValue(AdjustmentMode.RANGE);
-
     mode.setMaxWidth(Double.MAX_VALUE);
 
     minimumSalary.setPromptText("40000.00");
@@ -140,6 +137,7 @@ public final class SalaryManagementView extends VBox {
   }
 
   private VBox createAdjustmentSection() {
+
     var modeField = new FormField("Adjustment type", mode);
 
     modeField.setMaxWidth(320);
@@ -166,6 +164,7 @@ public final class SalaryManagementView extends VBox {
   }
 
   private VBox createPreviewSection() {
+
     var heading = Ui.sectionTitle("Adjustment preview");
 
     HBox.setHgrow(heading, Priority.ALWAYS);
@@ -189,6 +188,7 @@ public final class SalaryManagementView extends VBox {
   }
 
   private void configureTable() {
+
     table.getColumns().add(Ui.column("ID", row -> row.employee().id(), 65));
 
     table.getColumns().add(Ui.column("Employee", row -> row.employee().name(), 160));
@@ -206,9 +206,11 @@ public final class SalaryManagementView extends VBox {
   }
 
   private void configureListeners() {
+
     mode.valueProperty()
         .addListener((observable, previous, current) -> {
           updateAdjustmentMode();
+
           invalidatePreview();
         });
 
@@ -221,6 +223,7 @@ public final class SalaryManagementView extends VBox {
   }
 
   private void updateAdjustmentMode() {
+
     boolean range = mode.getValue() == AdjustmentMode.RANGE;
 
     minimumField.setManaged(range);
@@ -235,28 +238,34 @@ public final class SalaryManagementView extends VBox {
   }
 
   private void previewIncrease() {
+
     invalidatePreview();
 
     try {
+
       boolean range = mode.getValue() == AdjustmentMode.RANGE;
 
       var maximum =
           parseAmount(maximumSalary, maximumField, range ? "Maximum salary" : "Salary threshold");
 
       if (maximum.signum() <= 0) {
+
         throw invalid(maximumField, maximumSalary, "Enter a positive salary amount.");
       }
 
       BigDecimal minimum = BigDecimal.ZERO;
 
       if (range) {
+
         minimum = parseAmount(minimumSalary, minimumField, "Minimum salary");
 
         if (minimum.signum() < 0) {
+
           throw invalid(minimumField, minimumSalary, "Minimum salary cannot be negative.");
         }
 
         if (minimum.compareTo(maximum) > 0) {
+
           throw invalid(
               minimumField, minimumSalary, "Minimum salary cannot exceed maximum salary.");
         }
@@ -265,6 +274,7 @@ public final class SalaryManagementView extends VBox {
       var increasePercentage = parseAmount(percentage, percentageField, "Increase percentage");
 
       if (increasePercentage.signum() <= 0) {
+
         throw invalid(percentageField, percentage, "Increase percentage must be positive.");
       }
 
@@ -275,6 +285,7 @@ public final class SalaryManagementView extends VBox {
       var snapshot = List.copyOf(employees);
 
       for (var employee : snapshot) {
+
         var currentSalary = employee.salary();
 
         boolean qualifies =
@@ -289,12 +300,14 @@ public final class SalaryManagementView extends VBox {
         var newSalary = currentSalary.multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
 
         if (newSalary.compareTo(currentSalary) > 0) {
+
+          EmployeeValidator.validateSalary(newSalary);
+
           adjustments.add(new SalaryAdjustment(employee, newSalary));
         }
       }
 
       preview = List.copyOf(adjustments);
-
       previewSnapshot = snapshot;
 
       table.getItems().setAll(preview);
@@ -304,27 +317,33 @@ public final class SalaryManagementView extends VBox {
       confirmButton.setDisable(preview.isEmpty());
 
       if (preview.isEmpty()) {
+
         table.setPlaceholder(Ui.body("No employees qualify for this increase."));
 
         showFeedback("No employees qualify for this increase.", Theme.TEXT_SECONDARY);
 
       } else {
+
         showFeedback(
             "Review the affected employees before applying the increase.", Theme.TEXT_SECONDARY);
       }
 
     } catch (IllegalArgumentException exception) {
+
       showFeedback(exception.getMessage(), Theme.ERROR);
     }
   }
 
   private void applyIncrease() {
+
     if (preview.isEmpty()) {
       return;
     }
 
     if (!employees.equals(previewSnapshot)) {
+
       showStalePreview();
+
       return;
     }
 
@@ -357,7 +376,6 @@ public final class SalaryManagementView extends VBox {
             Ui.body("Historical payroll statements will remain unchanged."));
 
     pane.setContent(content);
-
     pane.setPrefWidth(460);
 
     var applyButton = (Button) pane.lookupButton(confirm);
@@ -367,7 +385,6 @@ public final class SalaryManagementView extends VBox {
     applyButton.getStyleClass().add("action-primary");
 
     applyButton.setDefaultButton(false);
-
     cancelButton.setDefaultButton(true);
 
     dialog.setOnShown(event -> cancelButton.requestFocus());
@@ -375,36 +392,35 @@ public final class SalaryManagementView extends VBox {
     var result = dialog.showAndWait();
 
     if (result.isEmpty() || result.get() != confirm) {
+
       return;
     }
 
     if (preview != pendingAdjustments || !employees.equals(pendingSnapshot)) {
 
       showStalePreview();
+
       return;
     }
 
     var replacements = new HashMap<Integer, BigDecimal>();
 
     for (var adjustment : pendingAdjustments) {
+
       replacements.put(adjustment.employee().id(), adjustment.newSalary());
     }
 
-    int updatedCount = pendingAdjustments.size();
-
-    var increase = calculateTotalIncrease();
-
     try {
+
       onApply.accept(pendingSnapshot, Map.copyOf(replacements));
 
-      reset();
+      // The AppShell owns completion feedback.
+      // Do not report success before the transaction commits.
 
-      showFeedback(
-          "%d salary record(s) updated. Total annual increase: %s."
-              .formatted(updatedCount, Ui.money(increase)),
-          Theme.SUCCESS);
+      invalidatePreview();
 
     } catch (IllegalArgumentException exception) {
+
       invalidatePreview();
 
       showFeedback(exception.getMessage(), Theme.ERROR);
@@ -412,6 +428,7 @@ public final class SalaryManagementView extends VBox {
   }
 
   private void showStalePreview() {
+
     invalidatePreview();
 
     showFeedback("Employee records changed. Generate a new preview.", Theme.ERROR);
@@ -422,10 +439,12 @@ public final class SalaryManagementView extends VBox {
     var value = input.getText().strip();
 
     if (value.isEmpty()) {
+
       throw invalid(field, input, title + " is required.");
     }
 
     if (!value.matches("-?\\d{1,12}(\\.\\d{1,2})?")) {
+
       throw invalid(field, input, "Enter a number with up to two decimal places.");
     }
 
@@ -442,20 +461,22 @@ public final class SalaryManagementView extends VBox {
   }
 
   private BigDecimal calculateTotalIncrease() {
+
     return preview.stream()
         .map(SalaryAdjustment::increase)
         .reduce(BigDecimal.ZERO, BigDecimal::add);
   }
 
   private void updateSummary() {
+
     affectedCount.setText(preview.size() + " employee(s) affected");
 
     totalIncrease.setText(Ui.money(calculateTotalIncrease()));
   }
 
   private void invalidatePreview() {
-    preview = List.of();
 
+    preview = List.of();
     previewSnapshot = List.of();
 
     table.getItems().clear();
@@ -474,6 +495,7 @@ public final class SalaryManagementView extends VBox {
   }
 
   private void reset() {
+
     mode.setValue(AdjustmentMode.RANGE);
 
     minimumSalary.clear();

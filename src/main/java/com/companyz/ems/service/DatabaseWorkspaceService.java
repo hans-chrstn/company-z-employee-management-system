@@ -121,9 +121,6 @@ public final class DatabaseWorkspaceService implements WorkspaceService {
   public int nextEmployeeId() {
 
     requireAdmin();
-
-    // Zero represents an employee that has not
-    // been assigned a database-generated ID yet.
     return 0;
   }
 

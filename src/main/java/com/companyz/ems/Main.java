@@ -1,7 +1,6 @@
 package com.companyz.ems;
 
-import com.companyz.ems.database.Database;
-import com.companyz.ems.database.SchemaValidator;
+import com.companyz.ems.database.DatabaseStartup;
 import com.companyz.ems.service.ApplicationServices;
 import com.companyz.ems.service.DatabaseAccessException;
 import com.companyz.ems.service.DatabaseApplicationServices;
@@ -38,12 +37,7 @@ public final class Main extends Application {
 
     try {
 
-      var database = Database.fromEnvironment();
-
-      try (var connection = database.openConnection()) {
-
-        SchemaValidator.validate(connection);
-      }
+      var database = DatabaseStartup.open();
 
       services = new DatabaseApplicationServices(database);
 
@@ -57,8 +51,8 @@ public final class Main extends Application {
 
         startupError =
             "The configured database does not exist. "
-                + "Run DatabaseSetupTool before launching "
-                + "the application.";
+                + "Run DatabaseSetupTool or enable "
+                + "COMPANYZ_DB_AUTO_SETUP with suitable setup credentials.";
 
       } else {
 
@@ -72,8 +66,7 @@ public final class Main extends Application {
 
       startupError =
           "The database configuration is missing or invalid. "
-              + "Configure COMPANYZ_DB_URL, COMPANYZ_DB_USER "
-              + "and COMPANYZ_DB_PASSWORD.";
+              + "Check the COMPANYZ database environment variables.";
     }
   }
 
@@ -98,7 +91,6 @@ public final class Main extends Application {
     stage.setTitle("Company Z - Employee Management System");
 
     stage.setMinWidth(960);
-
     stage.setMinHeight(600);
 
     stage.setScene(scene);

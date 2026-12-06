@@ -6,6 +6,8 @@ import com.companyz.ems.service.WorkspaceService;
 import com.companyz.ems.ui.component.ToastHost;
 import com.companyz.ems.ui.component.Ui;
 import com.companyz.ems.ui.model.EmployeeRow;
+import com.companyz.ems.ui.model.NewHireRow;
+import com.companyz.ems.ui.model.PayrollRow;
 import com.companyz.ems.ui.navigation.Route;
 import com.companyz.ems.ui.theme.Theme;
 import com.companyz.ems.ui.view.DashboardView;
@@ -20,10 +22,15 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -36,6 +43,14 @@ import javafx.scene.layout.VBox;
 
 public final class AppShell extends BorderPane {
 
+  private record PageData(
+      List<EmployeeRow> employees,
+      List<PayrollRow> payroll,
+      Optional<EmployeeRow> ownEmployee,
+      List<NewHireRow> newHires,
+      List<String> divisions,
+      List<String> jobTitles) {}
+
   private final StackPane content = new StackPane();
 
   private final ScrollPane scrollPane = new ScrollPane(content);
@@ -44,13 +59,17 @@ public final class AppShell extends BorderPane {
 
   private final WorkspaceService service;
 
-  private final ObservableList<EmployeeRow> employees;
+  private final ObservableList<EmployeeRow> employees = FXCollections.observableArrayList();
 
   private final UserSession session;
+
   private final Role role;
 
   private final Header header;
+
   private final Sidebar sidebar;
+
+  private boolean busy;
 
   public AppShell(WorkspaceService service, Runnable onSignOut) {
 
@@ -62,8 +81,6 @@ public final class AppShell extends BorderPane {
 
     Objects.requireNonNull(onSignOut);
 
-    employees = FXCollections.observableArrayList(service.employees());
-
     header = new Header();
 
     sidebar =
@@ -72,18 +89,23 @@ public final class AppShell extends BorderPane {
             this::showPage,
             () -> {
               if (confirmLeave()) {
+
                 notifications.clear();
+
                 onSignOut.run();
               }
             });
 
     configureLayout();
+
     configureContent();
 
     var workspace = new BorderPane();
 
     workspace.setMinWidth(0);
+
     workspace.setTop(header);
+
     workspace.setCenter(scrollPane);
 
     var workspaceLayer = new StackPane(workspace, notifications);
@@ -91,16 +113,19 @@ public final class AppShell extends BorderPane {
     workspaceLayer.setMinSize(0, 0);
 
     setLeft(sidebar);
+
     setCenter(workspaceLayer);
 
     showPage(Route.DASHBOARD);
   }
 
   private void configureLayout() {
+
     setStyle("-fx-background-color: " + Theme.BACKGROUND + ";");
   }
 
   private void configureContent() {
+
     content.setAlignment(Pos.TOP_LEFT);
 
     content.setPadding(new Insets(Theme.SPACE_6, Theme.SPACE_8, Theme.SPACE_8, Theme.SPACE_8));
@@ -108,7 +133,9 @@ public final class AppShell extends BorderPane {
     content.setStyle("-fx-background-color: " + Theme.BACKGROUND + ";");
 
     scrollPane.setFitToWidth(true);
+
     scrollPane.setFitToHeight(false);
+
     scrollPane.setPannable(false);
 
     scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
@@ -126,7 +153,14 @@ public final class AppShell extends BorderPane {
   }
 
   public boolean confirmLeave() {
+
+    if (busy) {
+
+      return false;
+    }
+
     if (content.getChildren().isEmpty()) {
+
       return true;
     }
 
@@ -146,7 +180,9 @@ public final class AppShell extends BorderPane {
     dialog.initOwner(getScene().getWindow());
 
     dialog.setTitle("Unsaved changes");
+
     dialog.setHeaderText(null);
+
     dialog.setGraphic(null);
 
     var pane = dialog.getDialogPane();
@@ -169,6 +205,7 @@ public final class AppShell extends BorderPane {
     discardButton.getStyleClass().add("action-danger");
 
     discardButton.setDefaultButton(false);
+
     keepEditingButton.setDefaultButton(true);
 
     dialog.setOnShown(event -> keepEditingButton.requestFocus());
@@ -177,39 +214,110 @@ public final class AppShell extends BorderPane {
   }
 
   private void showPage(Route route) {
+
     Objects.requireNonNull(route);
 
     if (!route.isAccessibleBy(role)) {
-      throw new IllegalArgumentException("Route is not accessible: " + route);
-    }
 
-    if (!confirmLeave()) {
+      showError("Access denied.");
+
       return;
     }
 
-    displayView(route, createView(route));
+    if (!confirmLeave()) {
+
+      return;
+    }
+
+    loadPage(route, null);
+  }
+
+  private void loadPage(Route route, Integer editingEmployeeId) {
+
+    runDatabaseTask(
+        () -> fetchPageData(route, editingEmployeeId),
+        data -> {
+          employees.setAll(data.employees());
+
+          Node view;
+
+          if (editingEmployeeId == null) {
+
+            view = createView(route, data);
+
+          } else {
+
+            var employee =
+                data.employees().stream()
+                    .filter(row -> row.id() == editingEmployeeId)
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Employee no longer exists."));
+
+            view =
+                new EmployeeFormView(
+                    employee.id(),
+                    employee,
+                    data.divisions(),
+                    data.jobTitles(),
+                    this::updateEmployee,
+                    () -> showPage(Route.EMPLOYEES));
+          }
+
+          displayView(route, view);
+        });
+  }
+
+  private PageData fetchPageData(Route route, Integer editingEmployeeId) {
+
+    boolean needsEmployees =
+        session.isAdmin()
+            && (route == Route.DASHBOARD
+                || route == Route.EMPLOYEES
+                || route == Route.SALARY_MANAGEMENT
+                || route == Route.REPORTS);
+
+    boolean needsPayroll =
+        route == Route.DASHBOARD || route == Route.REPORTS || route == Route.PAY_HISTORY;
+
+    boolean needsOwnEmployee =
+        role == Role.EMPLOYEE && (route == Route.DASHBOARD || route == Route.PERSONAL_INFORMATION);
+
+    boolean needsNewHires = route == Route.DASHBOARD || route == Route.NEW_HIRES;
+
+    boolean needsReferenceData = route == Route.ADD_EMPLOYEE || editingEmployeeId != null;
+
+    return new PageData(
+        needsEmployees ? service.employees() : List.of(),
+        needsPayroll ? service.payroll() : List.of(),
+        needsOwnEmployee ? service.ownEmployee() : Optional.empty(),
+        needsNewHires ? service.newHires() : List.of(),
+        needsReferenceData ? service.divisions() : List.of(),
+        needsReferenceData ? service.jobTitles() : List.of());
   }
 
   private void displayView(Route route, Node view) {
 
     header.setPageTitle(route);
+
     sidebar.setActivePage(route);
 
     content.getChildren().setAll(view);
 
     scrollPane.setVvalue(0);
+
     scrollPane.setHvalue(0);
   }
 
-  private Node createView(Route route) {
+  private Node createView(Route route, PageData data) {
+
     return switch (route) {
       case DASHBOARD ->
           new DashboardView(
               session,
               employees,
-              service.payroll(),
-              service.ownEmployee(),
-              service.newHires(),
+              data.payroll(),
+              data.ownEmployee(),
+              data.newHires(),
               this::showPage);
 
       case EMPLOYEES ->
@@ -218,81 +326,198 @@ public final class AppShell extends BorderPane {
 
       case ADD_EMPLOYEE ->
           new EmployeeFormView(
-              service.nextEmployeeId(), null, this::addEmployee, () -> showPage(Route.EMPLOYEES));
+              0,
+              null,
+              data.divisions(),
+              data.jobTitles(),
+              this::addEmployee,
+              () -> showPage(Route.EMPLOYEES));
 
       case SALARY_MANAGEMENT -> new SalaryManagementView(employees, this::applySalaryIncreases);
 
-      case REPORTS -> new ReportsView(employees, service.payroll());
+      case REPORTS -> new ReportsView(employees, data.payroll());
 
-      case NEW_HIRES -> new NewHiresView(service.newHires());
+      case NEW_HIRES -> new NewHiresView(data.newHires());
 
       case PERSONAL_INFORMATION ->
-          new PersonalInformationView(requireEmployeeId(), service.ownEmployee());
+          new PersonalInformationView(requireEmployeeId(), data.ownEmployee());
 
-      case PAY_HISTORY -> new PayHistoryView(requireEmployeeId(), service.payroll());
+      case PAY_HISTORY -> new PayHistoryView(requireEmployeeId(), data.payroll());
     };
   }
 
   private void showEditEmployee(EmployeeRow employee) {
 
     if (!session.isAdmin()) {
-      throw new IllegalArgumentException("HR administrator privileges are required.");
-    }
 
-    if (!confirmLeave()) {
+      showError("HR administrator privileges are required.");
+
       return;
     }
 
-    var view =
-        new EmployeeFormView(
-            employee.id(), employee, this::updateEmployee, () -> showPage(Route.EMPLOYEES));
+    if (!confirmLeave()) {
 
-    displayView(Route.EMPLOYEES, view);
+      return;
+    }
+
+    loadPage(Route.EMPLOYEES, employee.id());
   }
 
   private void addEmployee(EmployeeRow employee) {
-    service.addEmployee(employee);
 
-    refreshEmployees();
-
-    returnToEmployeesAfterSave();
-
-    notifications.showSuccess("Employee added", "The employee record was created.");
+    runMutation(
+        () -> service.addEmployee(employee),
+        Route.EMPLOYEES,
+        "Employee added",
+        "The employee record was created.");
   }
 
   private void updateEmployee(EmployeeRow employee) {
-    service.updateEmployee(employee);
 
-    refreshEmployees();
-
-    returnToEmployeesAfterSave();
-
-    notifications.showSuccess("Changes saved", "The employee record was updated.");
+    runMutation(
+        () -> service.updateEmployee(employee),
+        Route.EMPLOYEES,
+        "Changes saved",
+        "The employee record was updated.");
   }
 
   private void deleteEmployee(EmployeeRow employee) {
-    service.deleteEmployee(employee);
 
-    refreshEmployees();
+    runMutation(
+        () -> service.deleteEmployee(employee),
+        Route.EMPLOYEES,
+        "Employee deleted",
+        "The employee record was removed.");
   }
 
   private void applySalaryIncreases(
       List<EmployeeRow> expectedEmployees, Map<Integer, BigDecimal> newSalaries) {
 
-    service.applySalaryIncreases(expectedEmployees, newSalaries);
+    var snapshot = List.copyOf(expectedEmployees);
 
-    refreshEmployees();
+    var replacements = Map.copyOf(newSalaries);
+
+    runMutation(
+        () -> service.applySalaryIncreases(snapshot, replacements),
+        Route.SALARY_MANAGEMENT,
+        "Salaries updated",
+        replacements.size() + " employee salary record(s) updated.");
   }
 
-  private void refreshEmployees() {
-    employees.setAll(service.employees());
+  private void runMutation(Runnable operation, Route destination, String heading, String message) {
+
+    runDatabaseTask(
+        () -> {
+          operation.run();
+
+          return null;
+        },
+        ignored -> {
+          displayView(
+              destination,
+              new VBox(
+                  Theme.SPACE_3,
+                  Ui.sectionTitle(heading),
+                  Ui.body("Refreshing database records...")));
+
+          notifications.showSuccess(heading, message);
+
+          loadPage(destination, null);
+        });
   }
 
-  private void returnToEmployeesAfterSave() {
-    displayView(Route.EMPLOYEES, createView(Route.EMPLOYEES));
+  private <T> void runDatabaseTask(Callable<T> operation, Consumer<T> onSuccess) {
+
+    if (busy) {
+
+      return;
+    }
+
+    setBusy(true);
+
+    Task<T> task =
+        new Task<>() {
+
+          @Override
+          protected T call() throws Exception {
+
+            return operation.call();
+          }
+        };
+
+    task.setOnSucceeded(event -> {
+      setBusy(false);
+
+      try {
+
+        onSuccess.accept(task.getValue());
+
+      } catch (RuntimeException exception) {
+
+        showFailure(exception);
+      }
+    });
+
+    task.setOnFailed(event -> {
+      setBusy(false);
+
+      showFailure(task.getException());
+    });
+
+    task.setOnCancelled(event -> setBusy(false));
+
+    var thread = new Thread(task, "companyz-database");
+
+    thread.setDaemon(true);
+
+    thread.start();
+  }
+
+  private void setBusy(boolean value) {
+
+    busy = value;
+
+    setDisable(value);
+
+    setCursor(value ? Cursor.WAIT : Cursor.DEFAULT);
+  }
+
+  private void showFailure(Throwable exception) {
+
+    if (exception instanceof IllegalArgumentException && exception.getMessage() != null) {
+
+      showError(exception.getMessage());
+
+    } else {
+
+      System.err.println("Workspace operation failed: " + exception.getClass().getSimpleName());
+
+      showError("The operation could not be completed. " + "Please try again.");
+    }
+  }
+
+  private void showError(String message) {
+
+    var dialog = new Alert(Alert.AlertType.ERROR);
+
+    if (getScene() != null && getScene().getWindow() != null) {
+
+      dialog.initOwner(getScene().getWindow());
+    }
+
+    dialog.setTitle("Company Z");
+
+    dialog.setHeaderText("Unable to complete the operation");
+
+    dialog.setContentText(message);
+
+    Ui.configureDialog(dialog.getDialogPane());
+
+    dialog.showAndWait();
   }
 
   private int requireEmployeeId() {
+
     if (role != Role.EMPLOYEE || session.employeeId() == null) {
 
       throw new IllegalArgumentException("An employee session is required.");

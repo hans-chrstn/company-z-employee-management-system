@@ -1,0 +1,11 @@
+# Required settings
+db.user=
+db.password=
+
+# Optional settings
+# db.url=jdbc:mysql://localhost:3306/employeeData_dev
+# db.autoSetup=true
+
+# Optional separate administrative setup credentials
+# db.setupUser=
+# db.setupPassword=
