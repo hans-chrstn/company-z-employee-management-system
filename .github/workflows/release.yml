@@ -1,0 +1,168 @@
+name: Package and Release
+
+on:
+  push:
+    branches:
+      - feature/release-packaging
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x64
+
+          - os: windows-latest
+            platform: windows-x64
+
+          - os: macos-15
+            platform: macos-arm64
+
+          - os: macos-15-intel
+            platform: macos-x64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build application (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: >
+          ./mvnw
+          --batch-mode
+          --no-transfer-progress
+          clean package dependency:copy-dependencies
+          -DincludeScope=runtime
+          -DoutputDirectory=target/package-input
+
+      - name: Build application (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: >
+          .\mvnw.cmd
+          --batch-mode
+          --no-transfer-progress
+          clean package dependency:copy-dependencies
+          "-DincludeScope=runtime"
+          "-DoutputDirectory=target/package-input"
+
+      - name: Prepare packaging
+        shell: bash
+        run: |
+          mkdir -p target/package-input target/dist release-assets
+
+          cp target/employee-management-system-0.1.0-SNAPSHOT.jar \
+            target/package-input/companyz.jar
+
+      - name: Create production application
+        shell: bash
+        run: |
+          jpackage \
+            --type app-image \
+            --name CompanyZ \
+            --app-version 1.0.0 \
+            --vendor "Company Z" \
+            --input target/package-input \
+            --dest target/dist \
+            --main-jar companyz.jar \
+            --main-class com.companyz.ems.Launcher \
+            --add-modules java.se,jdk.unsupported,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.localedata,jdk.zipfs \
+            --java-options "-Dprism.dirtyopts=false" \
+            --java-options "-Dcompanyz.packaged=true"
+
+      - name: Create offline demo application
+        shell: bash
+        run: |
+          jpackage \
+            --type app-image \
+            --name CompanyZ-Demo \
+            --app-version 1.0.0 \
+            --vendor "Company Z" \
+            --input target/package-input \
+            --dest target/dist \
+            --main-jar companyz.jar \
+            --main-class com.companyz.ems.Launcher \
+            --add-modules java.se,jdk.unsupported,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.localedata,jdk.zipfs \
+            --java-options "-Dprism.dirtyopts=false" \
+            --java-options "-Dcompanyz.packaged=true" \
+            --java-options "-Dcompanyz.demo=true"
+
+      - name: Archive application (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          tar -czf \
+            release-assets/CompanyZ-${{ matrix.platform }}.tar.gz \
+            -C target/dist .
+
+      - name: Archive application (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive `
+            -Path target/dist/* `
+            -DestinationPath release-assets/CompanyZ-${{ matrix.platform }}.zip
+
+      - name: Upload packaged applications
+        uses: actions/upload-artifact@v4
+        with:
+          name: CompanyZ-${{ matrix.platform }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download packaged applications
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create Java source archive
+        run: |
+          git archive \
+            --format=zip \
+            --output=release-assets/CompanyZ-java-source.zip \
+            HEAD \
+            src/main/java \
+            src/test/java
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            release-assets/* \
+            --verify-tag \
+            --title "Company Z $GITHUB_REF_NAME" \
+            --generate-notes

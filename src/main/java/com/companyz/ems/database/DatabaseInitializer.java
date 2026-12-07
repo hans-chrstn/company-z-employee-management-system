@@ -1,8 +1,7 @@
 package com.companyz.ems.database;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -11,10 +10,8 @@ import java.util.Objects;
 
 public final class DatabaseInitializer {
 
-  private static final List<Path> SCHEMA_FILES =
-      List.of(
-          Path.of("database", "000_initial_schema.sql"),
-          Path.of("database", "001_user_accounts.sql"));
+  private static final List<String> SCHEMA_FILES =
+      List.of("/database/000_initial_schema.sql", "/database/001_user_accounts.sql");
 
   private final Database server;
 
@@ -62,14 +59,23 @@ public final class DatabaseInitializer {
 
     for (var path : SCHEMA_FILES) {
 
-      var content = Files.readString(path);
+      try (var input = DatabaseInitializer.class.getResourceAsStream(path)) {
 
-      for (var statement : content.split(";")) {
+        if (input == null) {
 
-        var sql = statement.strip();
+          throw new IOException("Missing bundled database schema: " + path);
+        }
 
-        if (!sql.isEmpty()) {
-          statements.add(sql);
+        var content = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+
+        for (var statement : content.split(";")) {
+
+          var sql = statement.strip();
+
+          if (!sql.isEmpty()) {
+
+            statements.add(sql);
+          }
         }
       }
     }
