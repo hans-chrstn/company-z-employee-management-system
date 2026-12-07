@@ -1,24 +1,32 @@
 package com.companyz.ems;
 
+import com.companyz.ems.database.Database;
 import com.companyz.ems.database.DatabaseStartup;
+import com.companyz.ems.database.InitialSetupService;
+import com.companyz.ems.database.SetupErrors;
 import com.companyz.ems.service.ApplicationServices;
 import com.companyz.ems.service.DatabaseAccessException;
 import com.companyz.ems.service.DatabaseApplicationServices;
 import com.companyz.ems.service.WorkspaceService;
+import com.companyz.ems.ui.component.BackgroundTask;
+import com.companyz.ems.ui.component.Ui;
 import com.companyz.ems.ui.layout.AppShell;
 import com.companyz.ems.ui.navigation.Navigator;
+import com.companyz.ems.ui.view.AdministratorSetupView;
+import com.companyz.ems.ui.view.DatabaseSetupView;
 import com.companyz.ems.ui.view.LoginView;
 import java.sql.SQLException;
-import java.util.Optional;
 import javafx.application.Application;
-import javafx.application.Platform;
-import javafx.concurrent.Task;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
-import javafx.scene.control.Alert;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 public final class Main extends Application {
+
+  private record PreparedWorkspace(
+      InitialSetupService setup, InitialSetupService.State state, ApplicationServices services) {}
 
   private ApplicationServices services;
 
@@ -30,59 +38,10 @@ public final class Main extends Application {
 
   private Stage stage;
 
-  private String startupError;
-
-  @Override
-  public void init() {
-
-    try {
-
-      var database = DatabaseStartup.open();
-
-      services = new DatabaseApplicationServices(database);
-
-    } catch (SQLException exception) {
-
-      System.err.printf(
-          "Database startup failed. SQLState: %s, error code: %d%n",
-          exception.getSQLState(), exception.getErrorCode());
-
-      if (exception.getErrorCode() == 1049) {
-
-        startupError =
-            "The configured database does not exist. "
-                + "Run DatabaseSetupTool or enable "
-                + "COMPANYZ_DB_AUTO_SETUP with suitable setup credentials.";
-
-      } else {
-
-        startupError =
-            "The application could not connect to a compatible "
-                + "MySQL database. Check the database configuration "
-                + "and run DatabaseSetupTool validate.";
-      }
-
-    } catch (IllegalArgumentException | IllegalStateException exception) {
-
-      startupError =
-          "The database configuration is missing or invalid. "
-              + "Check the COMPANYZ database environment variables.";
-    }
-  }
-
   @Override
   public void start(Stage stage) {
 
     this.stage = stage;
-
-    if (startupError != null) {
-
-      showStartupError();
-
-      Platform.exit();
-
-      return;
-    }
 
     var scene = new Scene(new StackPane(), 1280, 800);
 
@@ -102,25 +61,91 @@ public final class Main extends Application {
       }
     });
 
-    showLogin();
+    showLoading();
 
     stage.show();
+
+    BackgroundTask.run(
+        () -> prepare(DatabaseStartup.open()),
+        this::openPreparedWorkspace,
+        failure -> {
+          if (stage.isShowing()) {
+
+            showDatabaseSetup(SetupErrors.describe(failure));
+          }
+        });
   }
 
-  private void showStartupError() {
+  private PreparedWorkspace prepare(Database database) throws SQLException {
 
-    var dialog = new Alert(Alert.AlertType.ERROR);
+    var setup = new InitialSetupService(database);
 
-    dialog.setTitle("Company Z - Startup error");
+    return new PreparedWorkspace(setup, setup.inspect(), new DatabaseApplicationServices(database));
+  }
 
-    dialog.setHeaderText("Unable to start the employee management system");
+  private void showLoading() {
 
-    dialog.setContentText(startupError);
+    var content =
+        new VBox(12, Ui.sectionTitle("Company Z"), Ui.body("Checking database configuration..."));
 
-    dialog.showAndWait();
+    content.setAlignment(Pos.CENTER);
+
+    navigator.navigate(content);
+  }
+
+  private void showDatabaseSetup(String message) {
+
+    services = null;
+    loginView = null;
+
+    navigator.navigate(
+        new DatabaseSetupView(
+            message,
+            database -> {
+              showLoading();
+
+              BackgroundTask.run(
+                  () -> prepare(database),
+                  this::openPreparedWorkspace,
+                  failure -> {
+                    if (stage.isShowing()) {
+
+                      showDatabaseSetup(SetupErrors.describe(failure));
+                    }
+                  });
+            }));
+  }
+
+  private void openPreparedWorkspace(PreparedWorkspace prepared) {
+
+    if (!stage.isShowing()) {
+
+      return;
+    }
+
+    services = prepared.services();
+
+    if (prepared.state().administratorSetupRequired()) {
+
+      navigator.navigate(
+          new AdministratorSetupView(
+              prepared.setup(),
+              prepared.state().demoDataAvailable(),
+              this::showLogin,
+              () -> showDatabaseSetup("Configure your MySQL connection.")));
+
+    } else {
+
+      showLogin();
+    }
   }
 
   private void showLogin() {
+
+    if (!stage.isShowing()) {
+
+      return;
+    }
 
     loginView = new LoginView(this::signIn);
 
@@ -138,83 +163,55 @@ public final class Main extends Application {
 
     view.setDisable(true);
 
-    Task<Optional<WorkspaceService>> task =
-        new Task<>() {
+    BackgroundTask.run(
+        () -> services.signIn(username, password),
+        result -> {
+          view.setDisable(false);
 
-          @Override
-          protected Optional<WorkspaceService> call() {
+          if (!stage.isShowing() || loginView != view) {
 
-            return services.signIn(username, password);
+            result.ifPresent(WorkspaceService::signOut);
+
+            return;
           }
-        };
 
-    task.setOnSucceeded(event -> {
-      view.setDisable(false);
+          if (result.isEmpty()) {
 
-      var result = task.getValue();
+            view.showError("Invalid username or password.");
 
-      if (!stage.isShowing() || loginView != view) {
+            return;
+          }
 
-        result.ifPresent(WorkspaceService::signOut);
+          var workspace = result.get();
 
-        return;
-      }
+          try {
 
-      if (result.isEmpty()) {
+            showWorkspace(workspace);
 
-        view.showError("Invalid username or password.");
+          } catch (RuntimeException exception) {
 
-        return;
-      }
+            workspace.signOut();
 
-      var workspace = result.get();
+            view.showError("The application could not load your workspace.");
+          }
+        },
+        failure -> {
+          view.setDisable(false);
 
-      try {
+          if (!stage.isShowing() || loginView != view) {
 
-        showWorkspace(workspace);
+            return;
+          }
 
-      } catch (DatabaseAccessException exception) {
+          if (failure instanceof DatabaseAccessException error) {
 
-        workspace.signOut();
+            view.showError(error.getMessage());
 
-        view.showError(exception.getMessage());
+          } else {
 
-      } catch (RuntimeException exception) {
-
-        workspace.signOut();
-
-        System.err.println(
-            "Workspace initialization failed: " + exception.getClass().getSimpleName());
-
-        view.showError("The application could not load your workspace.");
-      }
-    });
-
-    task.setOnFailed(event -> {
-      view.setDisable(false);
-
-      if (!stage.isShowing() || loginView != view) {
-
-        return;
-      }
-
-      var exception = task.getException();
-
-      if (exception instanceof DatabaseAccessException error) {
-
-        view.showError(error.getMessage());
-
-      } else {
-
-        view.showError("Authentication could not be completed.");
-      }
-    });
-
-    var thread = new Thread(task, "companyz-authentication");
-
-    thread.setDaemon(true);
-
-    thread.start();
+            view.showError("Authentication could not be completed.");
+          }
+        });
   }
 
   private void showWorkspace(WorkspaceService workspace) {

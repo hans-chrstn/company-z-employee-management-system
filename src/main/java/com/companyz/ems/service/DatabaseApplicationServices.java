@@ -45,14 +45,14 @@ public final class DatabaseApplicationServices implements ApplicationServices {
       return Optional.empty();
     }
 
-    char[] passwordCharacters = password.toCharArray();
+    char[] secret = password.toCharArray();
 
     try {
 
       return authentication
-          .authenticate(username, passwordCharacters)
-          .<WorkspaceService>map(
-              session -> new DatabaseWorkspaceService(session, employees, payroll, salaries));
+          .authenticate(username, secret)
+          .<WorkspaceService>map(session ->
+              new DatabaseWorkspaceService(session, employees, payroll, salaries, authentication));
 
     } catch (SQLException exception) {
 
@@ -60,7 +60,7 @@ public final class DatabaseApplicationServices implements ApplicationServices {
 
     } finally {
 
-      Arrays.fill(passwordCharacters, '\0');
+      Arrays.fill(secret, '\0');
     }
   }
 }

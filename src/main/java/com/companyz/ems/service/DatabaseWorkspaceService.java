@@ -3,6 +3,8 @@ package com.companyz.ems.service;
 import com.companyz.ems.repository.EmployeeRepository;
 import com.companyz.ems.repository.PayrollRepository;
 import com.companyz.ems.repository.SalaryRepository;
+import com.companyz.ems.security.AuthenticationService;
+import com.companyz.ems.security.Role;
 import com.companyz.ems.security.UserSession;
 import com.companyz.ems.ui.model.EmployeeRow;
 import com.companyz.ems.ui.model.NewHireRow;
@@ -25,21 +27,22 @@ public final class DatabaseWorkspaceService implements WorkspaceService {
 
   private final SalaryRepository salaries;
 
+  private final AuthenticationService authentication;
+
   private final AtomicBoolean active = new AtomicBoolean(true);
 
   DatabaseWorkspaceService(
       UserSession session,
       EmployeeRepository employees,
       PayrollRepository payroll,
-      SalaryRepository salaries) {
+      SalaryRepository salaries,
+      AuthenticationService authentication) {
 
     this.session = Objects.requireNonNull(session);
-
     this.employees = Objects.requireNonNull(employees);
-
     this.payroll = Objects.requireNonNull(payroll);
-
     this.salaries = Objects.requireNonNull(salaries);
+    this.authentication = Objects.requireNonNull(authentication);
   }
 
   @Override
@@ -121,6 +124,7 @@ public final class DatabaseWorkspaceService implements WorkspaceService {
   public int nextEmployeeId() {
 
     requireAdmin();
+
     return 0;
   }
 
@@ -181,6 +185,30 @@ public final class DatabaseWorkspaceService implements WorkspaceService {
         "Salary adjustment",
         () -> {
           salaries.applySalaryIncreases(expectedEmployees, newSalaries);
+
+          return null;
+        });
+  }
+
+  @Override
+  public void createEmployeeAccount(int employeeId, String username, char[] password) {
+
+    requireAdmin();
+
+    if (employeeId <= 0) {
+
+      throw new IllegalArgumentException("Select a valid employee.");
+    }
+
+    execute(
+        "Employee account creation",
+        () -> {
+          if (employees.findById(employeeId).isEmpty()) {
+
+            throw new IllegalArgumentException("Employee no longer exists.");
+          }
+
+          authentication.createAccount(username, password, Role.EMPLOYEE, employeeId);
 
           return null;
         });
