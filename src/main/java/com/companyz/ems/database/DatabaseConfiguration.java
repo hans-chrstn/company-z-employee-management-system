@@ -12,7 +12,8 @@ import java.util.regex.Pattern;
 
 public final class DatabaseConfiguration {
 
-  private static final Path CONFIG_FILE = Path.of("database.properties");
+  private static final Path CONFIG_FILE =
+      Path.of(System.getProperty("companyz.config.path", "database.properties"));
 
   public static final String DEFAULT_URL = "jdbc:mysql://localhost:3306/employeeData_dev";
 
@@ -161,6 +162,8 @@ public final class DatabaseConfiguration {
     var target = CONFIG_FILE.toAbsolutePath();
 
     var parent = target.getParent();
+
+    Files.createDirectories(parent);
 
     Path temporary;
 

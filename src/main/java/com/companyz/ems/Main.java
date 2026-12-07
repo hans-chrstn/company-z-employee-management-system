@@ -7,6 +7,7 @@ import com.companyz.ems.database.SetupErrors;
 import com.companyz.ems.service.ApplicationServices;
 import com.companyz.ems.service.DatabaseAccessException;
 import com.companyz.ems.service.DatabaseApplicationServices;
+import com.companyz.ems.service.DemoApplicationServices;
 import com.companyz.ems.service.WorkspaceService;
 import com.companyz.ems.ui.component.BackgroundTask;
 import com.companyz.ems.ui.component.Ui;
@@ -64,6 +65,17 @@ public final class Main extends Application {
     showLoading();
 
     stage.show();
+
+    if (Boolean.getBoolean("companyz.demo")) {
+
+      stage.setTitle("Company Z - OFFLINE DEMO (Synthetic Data)");
+
+      services = new DemoApplicationServices();
+
+      showLogin();
+
+      return;
+    }
 
     BackgroundTask.run(
         () -> prepare(DatabaseStartup.open()),
